@@ -11120,14 +11120,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 else if (c.status) badgeClass = String(c.status).trim().replace(/\s+/g, '-');
 
 				const isReleased = c.status === 'Released';
-                const isPending = c.status === 'Pending';
-                const isPendingGateOut = c.status === 'Pending Gate-Out';
-                const idx = Number(c.originalIdx);
-                const viewBtn = `<button type="button" onclick="openMergedContainerDetailsModal(${idx})" class="bg-sky-100 hover:bg-sky-200 text-sky-900 px-2.5 py-1 rounded font-bold text-[10px]">View</button>`;
-
-                let actionsHtml = viewBtn;
-                if (isReleased) {
-                    actionsHtml = `${viewBtn} <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
+				const isPending = c.status === 'Pending';
+				const isPendingGateOut = c.status === 'Pending Gate-Out';
+				const idx = Number(c.originalIdx);
+				const viewBtn = `<button type="button" onclick="openMergedContainerDetailsModal(${idx})" class="bg-sky-100 hover:bg-sky-200 text-sky-900 px-2.5 py-1 rounded font-bold text-[10px]">View</button>`;
+				
+				let actionsHtml = viewBtn;
+				if (isReleased) {
+				    const exportReleasedPdfBtn = `<button type="button" id="exportReleasedContainerPdfBtn_${idx}" onclick="exportReleasedContainerPDF(${idx})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded font-bold text-[10px] shadow"><i class="fa-solid fa-file-pdf mr-1"></i>Export PDF</button>`;
+				    actionsHtml = `${viewBtn} ${exportReleasedPdfBtn} <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
 				} else if (isPendingGateOut) {
                     actionsHtml = canAcceptPending
                         ? `${viewBtn} <button onclick="acceptDispatcherGateOut(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>
@@ -12090,7 +12091,186 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 </div>
             `;
 
-            modal.classList.remove('hidden');
+			modal.classList.remove('hidden');
+        }
+
+        async function exportReleasedContainerPDF(index) {
+            const container = (yardDb.containers || [])[index];
+            if (!container) {
+                showSkymoverNotice('Container record not found.', 'warning');
+                return;
+            }
+            if (container.status !== 'Released') {
+                showSkymoverNotice(`Container ${escapeHtml(container.number || '')} is not tagged as Released.`, 'warning');
+                return;
+            }
+            if (typeof html2pdf === 'undefined') {
+                alert('PDF generator library is not available. Check your connection and reload.');
+                return;
+            }
+
+            const exportBtn = document.getElementById(`exportReleasedContainerPdfBtn_${index}`);
+            const origBtnHtml = exportBtn ? exportBtn.innerHTML : '';
+            if (exportBtn) {
+                exportBtn.disabled = true;
+                exportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>PDF...';
+            }
+
+            const cleanNo = String(container.number || '').trim().toUpperCase();
+            const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
+            const matchingMovements = movements.filter(
+                m => String(m.container || '').trim().toUpperCase() === cleanNo
+            );
+            const gateInMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
+            const gateOutMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-OUT') || null;
+
+            const fmtDt = (val) => {
+                if (!val) return '—';
+                const d = new Date(val);
+                return isNaN(d.getTime()) ? String(val) : d.toLocaleString();
+            };
+            const fmtPeso = (val) => {
+                if (val === undefined || val === null || val === '') return '—';
+                const num = Number(val);
+                return isNaN(num) ? String(val) : `₱${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            };
+
+            const gateInDate = container.date || gateInMove?.date || '';
+            const etaInDate = container.etaDate || gateInMove?.etaDate || '';
+            const gateInToD = container.gateInToD || gateInMove?.gateInToD || '—';
+            const truckingName = container.truckingName || gateInMove?.truckingName || '—';
+            const gateInPlate = container.plate || gateInMove?.plate || '—';
+            const gateInDriver = container.driver || gateInMove?.driver || '—';
+            const gateInEquip = container.equipment || gateInMove?.equipment || '—';
+            const gateInEir = container.eir || gateInMove?.eir || '—';
+            const vanInAmount = container.vanInAmount ?? gateInMove?.vanInAmount ?? 0;
+            const vanInStats = container.vanInStats || gateInMove?.vanInStats || '—';
+
+            const gateOutDate = container.gateOutDate || gateOutMove?.date || '';
+            const etaPulloutDate = container.etaPulloutDate || gateOutMove?.etaPulloutDate || '';
+            const gateOutToD = container.gateOutToD || gateOutMove?.gateOutToD || '—';
+            const releaseCustomer = container.releaseCustomer || gateOutMove?.customer || '—';
+            const gateOutEquip = container.gateOutEquipment || gateOutMove?.equipment || gateInEquip;
+            const gateOutEir = gateOutMove?.eir || '—';
+            const storageFeeType = container.storageFeeType || gateOutMove?.storageFeeType || '—';
+            const storageRate = container.storageRate ?? gateOutMove?.storageRate ?? '';
+            const storageDays = container.storageDays ?? gateOutMove?.storageDays ?? '';
+            const vanOutAmount = container.vanOutAmount ?? gateOutMove?.vanOutAmount ?? 0;
+            const totalBilled = container.totalBilledAmount ?? gateOutMove?.totalAmount ?? '';
+
+            const gateOutRemarks = gateOutMove?.remarks || '';
+            const mergedRemarks = [
+                container.remarks ? `Gate-In: ${container.remarks}` : '',
+                gateOutRemarks && !(container.remarks || '').includes(gateOutRemarks) ? `Gate-Out: ${gateOutRemarks}` : ''
+            ].filter(Boolean).join(' • ') || '—';
+
+            const gateInPhotos = [
+                ...(Array.isArray(container.photos) ? container.photos : []),
+                ...(Array.isArray(gateInMove?.photos) ? gateInMove.photos : [])
+            ];
+            const gateOutPhotos = [
+                ...(Array.isArray(container.releasePhotos) ? container.releasePhotos : []),
+                ...(Array.isArray(gateOutMove?.photos) ? gateOutMove.photos : [])
+            ];
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'pdf-export-wrapper bg-white text-slate-900 font-sans';
+            wrapper.style.margin = '0';
+            wrapper.style.padding = '14px 18px';
+            wrapper.style.background = '#ffffff';
+
+            wrapper.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #cbd5e1; padding-bottom: 10px; margin-bottom: 14px;">
+                    <div>
+                        <h1 style="font-size: 18px; font-weight: 800; color: #0f172a; margin: 0;">SKYMOVER TRANSPORTATION</h1>
+                        <p style="font-size: 11px; font-weight: 700; color: #0369a1; margin: 4px 0 0 0;">Released Container Gate-Out &amp; Photo Audit • Container: <span style="font-family: monospace;">${escapeHtml(cleanNo)}</span></p>
+                        <p style="font-size: 10px; color: #475569; margin: 2px 0 0 0;">Status: <strong>${escapeHtml(container.status)}</strong> • Size/Type: <strong>${escapeHtml(container.size || '—')} / ${escapeHtml(container.type || 'Dry')}</strong> • Line: <strong>${escapeHtml(container.line || '—')}</strong> • Yard Slot: <span style="font-family: monospace;">Blk ${escapeHtml(container.block || 'A')} / ${escapeHtml(container.bay || 'BAY-1')} / ${escapeHtml(container.row || 'GROUND')} / T${escapeHtml(container.tier || '1')}</span></p>
+                    </div>
+                    <div style="text-align: right; font-size: 10px; font-family: monospace; color: #475569; line-height: 1.4;">
+                        Generated: ${escapeHtml(new Date().toLocaleString())}<br>
+                        Released Unit Statement
+                    </div>
+                </div>
+
+                <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px;">
+                    <thead>
+                        <tr style="background-color: #f1f5f9; font-weight: 700;">
+                            <th style="border: 1px solid #cbd5e1; padding: 6px; text-align: left; width: 50%;">Gate-In Details</th>
+                            <th style="border: 1px solid #cbd5e1; padding: 6px; text-align: left; width: 50%;">Gate-Out &amp; Billing Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="border: 1px solid #cbd5e1; padding: 7px; line-height: 1.55;">
+                                <div><strong>Gate-In Date/Time:</strong> <span style="font-family: monospace;">${escapeHtml(fmtDt(gateInDate))}</span> (${escapeHtml(gateInToD)})</div>
+                                <div><strong>ETA Arrival:</strong> <span style="font-family: monospace;">${escapeHtml(fmtDt(etaInDate))}</span></div>
+                                <div><strong>Trucking / Plate:</strong> ${escapeHtml(truckingName)} • <span style="font-family: monospace;">${escapeHtml(gateInPlate)}</span></div>
+                                <div><strong>Driver:</strong> ${escapeHtml(gateInDriver)}</div>
+                                <div><strong>Equipment:</strong> ${escapeHtml(gateInEquip)}</div>
+                                <div><strong>Gate-In EIR / Ref:</strong> <span style="font-family: monospace;">${escapeHtml(gateInEir)}</span></div>
+                                <div><strong>Van-In Fee / Status:</strong> <span style="font-family: monospace; color: #047857; font-weight: 700;">${escapeHtml(fmtPeso(vanInAmount))} (${escapeHtml(vanInStats)})</span></div>
+                            </td>
+                            <td style="border: 1px solid #cbd5e1; padding: 7px; line-height: 1.55;">
+                                <div><strong>Gate-Out Date/Time:</strong> <span style="font-family: monospace;">${escapeHtml(fmtDt(gateOutDate))}</span> (${escapeHtml(gateOutToD)})</div>
+                                <div><strong>ETA Pull-Out:</strong> <span style="font-family: monospace;">${escapeHtml(fmtDt(etaPulloutDate))}</span></div>
+                                <div><strong>Release To / Customer:</strong> <strong>${escapeHtml(releaseCustomer)}</strong></div>
+                                <div><strong>Gate-Out Equipment:</strong> ${escapeHtml(gateOutEquip)}</div>
+                                <div><strong>Gate-Out EIR / Ref:</strong> <span style="font-family: monospace;">${escapeHtml(gateOutEir)}</span></div>
+                                <div><strong>Storage Type / Rate:</strong> ${escapeHtml(storageFeeType)}${storageRate !== '' ? ` @ ${escapeHtml(fmtPeso(storageRate))}/d` : ''}</div>
+                                <div><strong>Storage Days:</strong> <span style="font-family: monospace;">${storageDays !== '' ? `${escapeHtml(storageDays)} day(s)` : '—'}</span></div>
+                                <div><strong>Van-Out / Total Billed:</strong> <span style="font-family: monospace; color: #047857; font-weight: 700;">${escapeHtml(fmtPeso(vanOutAmount))} / ${escapeHtml(fmtPeso(totalBilled))}</span></div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; font-size: 10px; background-color: #f8fafc;">
+                    <strong>Merged Remarks:</strong> ${escapeHtml(mergedRemarks)}
+                </div>
+
+                <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
+                    <thead>
+                        <tr style="background-color: #f1f5f9; font-weight: 700;">
+                            <th style="border: 1px solid #cbd5e1; padding: 6px; text-align: left; width: 50%;">Gate-In Attachments (${gateInPhotos.length})</th>
+                            <th style="border: 1px solid #cbd5e1; padding: 6px; text-align: left; width: 50%;">Gate-Out Attachments (${gateOutPhotos.length})</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="border: 1px solid #cbd5e1; padding: 7px;">${renderPhotoThumbnailsForReport(gateInPhotos, 'No Gate-In photos')}</td>
+                            <td style="border: 1px solid #cbd5e1; padding: 7px;">${renderPhotoThumbnailsForReport(gateOutPhotos, 'No Gate-Out photos')}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div style="margin-top: 14px; padding-top: 8px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 9px; color: #94a3b8;">
+                    © 2026 Skymover Transport Corporation • Released Container Statement
+                </div>
+            `;
+
+            try {
+                await Promise.race([
+                    embedAllImagesInElementForPdf(wrapper),
+                    new Promise(resolve => setTimeout(resolve, 4000))
+                ]);
+
+                await html2pdf().from(wrapper).set({
+                    margin: 0.3,
+                    filename: `Skymover_Released_${cleanNo || 'Container'}_${new Date().toISOString().slice(0, 10)}.pdf`,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, allowTaint: true, scrollX: 0, scrollY: 0 },
+                    jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape' },
+                    pagebreak: { mode: ['css', 'legacy'] }
+                }).save();
+            } catch (err) {
+                console.error('exportReleasedContainerPDF error:', err);
+                alert('❌ Released container PDF export failed: ' + (err.message || err));
+            } finally {
+                if (exportBtn) {
+                    exportBtn.disabled = false;
+                    exportBtn.innerHTML = origBtnHtml;
+                }
+            }
         }
 			
 		function resolveRevenueEquipmentType(revRow) {
