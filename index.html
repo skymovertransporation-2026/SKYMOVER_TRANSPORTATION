@@ -1981,6 +1981,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 							plate: c.truck_plate || c.truck_plate_number || c.plate || '',
 							driver: c.driver_name || c.driver || '',
 							eir: c.eir_ref || c.eir || '',
+							equipment: c.equipment || c.gate_out_equipment || c.gateOutEquipment || '',
                             condition: c.condition || 'Good',
                             status: c.status || 'Pending',
                             block: c.block || 'A',
@@ -2108,10 +2109,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		function useSearchedContainerForGateOut(containerNo) {
+		function useSearchedContainerForGateOut(containerNo, recordOverride = null) {
 		    if (!containerNo) return;
 		    switchYardTab('yardGateOut');
-		    applyGateInDetailsToGateOutForm(containerNo);
+		    applyGateInDetailsToGateOutForm(containerNo, recordOverride);
 		
 		    const gateOutSection = document.getElementById('yardGateOut');
 		    if (gateOutSection) {
@@ -2147,14 +2148,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		
 		    if (!match) return;
 		
-		    const plateEl = document.getElementById('gateOutPlate');
+			const plateEl = document.getElementById('gateOutPlate');
 		    const driverEl = document.getElementById('gateOutDriver');
+		    const eqEl = document.getElementById('gateOutEquipment');
 		    const customerEl = document.getElementById('gateOutCustomer');
 		    const eirEl = document.getElementById('gateOutEir');
 		    const remarksEl = document.getElementById('gateOutRemarks');
 		
 		    if (plateEl) plateEl.value = match.plate ? String(match.plate).trim().toUpperCase() : '';
 		    if (driverEl) driverEl.value = match.driver ? String(match.driver).trim() : '';
+		    if (eqEl && match.equipment) eqEl.value = String(match.equipment).trim();
 		    if (customerEl) customerEl.value = String(match.releaseCustomer || match.truckingName || '').trim();
 		    if (eirEl) eirEl.value = match.eir ? String(match.eir).trim() : '';
 		    if (remarksEl) remarksEl.value = match.remarks ? String(match.remarks).trim() : '';
@@ -3968,8 +3971,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         refreshYard();
                         populateYardOutContainerDropdown();
                         renderTransshipmentTable();
-                        refreshDriverSmsInbox();
+						refreshDriverSmsInbox();
                         renderDriverGeofenceAlerts();
+                        if (typeof fetchClientGateNotifications === 'function') fetchClientGateNotifications();
                         if (typeof refreshDriverPortal === 'function') refreshDriverPortal();
                         const trackContainer = document.getElementById('geofenceAlertsContainer');
                         if (trackContainer) renderGeofenceLogs(trackContainer);
@@ -4012,7 +4016,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                                     html: `<div style="background-color: #0284c7; color: white; padding: 4px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">🚛 ${mapped.unit} (${mapped.status})</div>`
                                 })
                             });
-                            tripMarker.bindPopup(`<b>Live Trip Update:</b> ${mapped.unit}<br><b>Driver:</b> ${mapped.driver}<br><b>Status:</b> ${mapped.status}<br><b>Route:</b> ${mapped.route}`);
+                            tripMarker.bindPopup(`<b>Live Trip Update:</b> ${escapeHtml(mapped.unit)}<br><b>Driver:</b> ${escapeHtml(mapped.driver)}<br><b>Status:</b> ${escapeHtml(mapped.status)}<br><b>Route:</b> ${escapeHtml(mapped.route)}`);
                             skymoverMapMarkersLayer.addLayer(tripMarker);
                         }
 
@@ -4056,7 +4060,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                                     html: `<div style="background-color: #10b981; color: white; padding: 4px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">📡 ${newAlert.unitId || 'UNIT'}</div>`
                                 })
                             });
-                            liveMarker.bindPopup(`<b>Live Telemetry Alert:</b> ${newAlert.unitId || 'Fleet Unit'}<br>${newAlert.message}`);
+                            liveMarker.bindPopup(`<b>Live Telemetry Alert:</b> ${escapeHtml(newAlert.unitId || 'Fleet Unit')}<br>${escapeHtml(newAlert.message)}`);
                             skymoverMapMarkersLayer.addLayer(liveMarker);
                             skymoverLeafletMap.setView([Number(newAlert.lat), Number(newAlert.lng)], 12);
                         }
@@ -4107,7 +4111,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 				let yardRealtimeDebounceTimer = null;
                 const scheduleRealtimeYardSync = () => {
-                    if (isSavingCloudData) return;
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
                     clearTimeout(yardRealtimeDebounceTimer);
                     yardRealtimeDebounceTimer = setTimeout(async () => {
                         await Promise.all([
@@ -4117,10 +4121,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         ]);
                         deduplicateAllCollections();
                         refreshYard();
+                        refreshYardDashboard();
                         renderYardReports();
                         renderYardRevenue();
                         populateYardOutContainerDropdown();
-                    }, 250);
+                    }, 50);
                 };
 
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData) fetchLogiTrackDataFromSupabase(); });
@@ -4150,46 +4155,62 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
+		let activeCloudSavePromise = null;
+
         async function saveCloudData() {
+            if (activeCloudSavePromise) {
+                await activeCloudSavePromise.catch(() => {});
+            }
             isSavingCloudData = true;
             lastLocalSaveTimestamp = Date.now();
-            try {
-                deduplicateAllCollections();
-                saveDB();
-                safeLocalStorageSet(YARD_KEY, yardDb);
-                refreshYard();
-                refreshHubDatalist();
 
-				if(supabaseClient && !isClientQrMode) {
-                    try {
-                        const leanPayload = stripLargeBase64ForCache({
-                            managementBackend: db,
-                            emptyYard: yardDb
-                        });
-                        await runWithTimeoutAndRetry(
-                            () => supabaseClient.from('skymover_enterprise_db').upsert({
-                                id: 1,
-                                payload: leanPayload,
-                                updated_at: new Date().toISOString()
-                            }, { onConflict: 'id' }),
-                            { timeoutMs: 12000, retries: 2, actionLabel: 'save enterprise database state' }
-                        );
-                    } catch (syncErr) {
-                        const friendlyMsg = formatSupabaseUserError(syncErr, 'save enterprise database state');
-                        console.warn("Supabase enterprise payload sync notice:", friendlyMsg);
-                        if (typeof showSkymoverNotice === 'function') {
-                            showSkymoverNotice(friendlyMsg, 'warning');
+            activeCloudSavePromise = (async () => {
+                try {
+                    deduplicateAllCollections();
+                    saveDB();
+                    safeLocalStorageSet(YARD_KEY, yardDb);
+                    if (!isClientQrMode) {
+                        refreshYard();
+                    }
+                    refreshHubDatalist();
+
+                    if (supabaseClient && !isClientQrMode) {
+                        try {
+                            const leanPayload = stripLargeBase64ForCache({
+                                managementBackend: db,
+                                emptyYard: yardDb
+                            });
+                            await runWithTimeoutAndRetry(
+                                () => supabaseClient.from('skymover_enterprise_db').upsert({
+                                    id: 1,
+                                    payload: leanPayload,
+                                    updated_at: new Date().toISOString()
+                                }, { onConflict: 'id' }),
+                                { timeoutMs: 12000, retries: 2, actionLabel: 'save enterprise database state' }
+                            );
+                        } catch (syncErr) {
+                            const friendlyMsg = formatSupabaseUserError(syncErr, 'save enterprise database state');
+                            console.warn("Supabase enterprise payload sync notice:", friendlyMsg);
+                            if (typeof showSkymoverNotice === 'function') {
+                                showSkymoverNotice(friendlyMsg, 'warning');
+                            }
                         }
                     }
+                } catch (e) {
+                    console.warn("saveCloudData error:", e.message || e);
+                } finally {
+                    lastLocalSaveTimestamp = Date.now();
+                    setTimeout(() => { isSavingCloudData = false; }, 600);
                 }
-            } catch(e) {
-                console.warn("saveCloudData error:", e.message || e);
+            })();
+
+			try {
+                await activeCloudSavePromise;
             } finally {
-                lastLocalSaveTimestamp = Date.now();
-                setTimeout(() => { isSavingCloudData = false; }, 600);
+                activeCloudSavePromise = null;
             }
         }
-
+		
 		// Never store a master reset password in frontend JS; verify via Supabase Auth session + admin role / Edge Function
 		async function verifyAdminResetAuthorization() {
 		    if (!supabaseClient || !currentUser || currentUserRole !== 'admin') {
@@ -4839,7 +4860,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             html: '<div style="background-color: #0284c7; color: white; padding: 4px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">🚛 ' + activeUnit + '</div>'
                         })
                     });
-                    activeMarker.bindPopup(`<b>Active Fleet Unit:</b> ${activeUnit}<br><b>Nearest Hub:</b> ${nearestHubInfo.hub} (${nearestHubInfo.distanceKm} km)<br><b>Coordinates:</b> ${jitterLat}, ${jitterLng}<br><b>Time:</b> ${new Date().toLocaleTimeString()}`);
+                    activeMarker.bindPopup(`<b>Active Fleet Unit:</b> ${escapeHtml(activeUnit)}<br><b>Nearest Hub:</b> ${escapeHtml(nearestHubInfo.hub)} (${escapeHtml(nearestHubInfo.distanceKm)} km)<br><b>Coordinates:</b> ${escapeHtml(jitterLat)}, ${escapeHtml(jitterLng)}<br><b>Time:</b> ${escapeHtml(new Date().toLocaleTimeString())}`);
                     skymoverMapMarkersLayer.addLayer(activeMarker);
 
                     skymoverLeafletMap.setView([jitterLat, jitterLng], 12);
@@ -5594,8 +5615,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     const base64Data = event.target.result;
                     const tempFileObj = { name: optimizedFile.name, size: (optimizedFile.size / (1024 * 1024)).toFixed(1) + ' MB', dataUrl: base64Data };
 
-                    let folder = 'general';
-                    if(type === 'gateIn') folder = 'gate-in';
+					let folder = 'general';
+                    if (isClientQrMode && (type === 'gateIn' || type === 'gateOut')) folder = 'client-qr';
+                    else if(type === 'gateIn') folder = 'gate-in';
                     else if(type === 'gateOut') folder = 'gate-out';
                     else if(type === 'driverReg' || type === 'driverProof') folder = 'drivers';
                     else if(type === 'backendEntry') folder = 'backend';
@@ -6406,11 +6428,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 alert('⛔ RBAC Access Denied.');
                 return;
             }
-            if(stagedDriverProofPhotos.length > 0) {
+			if(stagedDriverProofPhotos.length > 0) {
                 if(!db.uploads) db.uploads = [];
                 stagedDriverProofPhotos.forEach(p => {
                     db.uploads.push({ name: p.name, date: new Date().toISOString().replace('T', ' ').substring(0, 16), size: p.size, type: 'Delivery Proof', dataUrl: p.dataUrl });
                 });
+                stagedDriverProofPhotos = [];
+                const previewEl = document.getElementById('driverProofPhotoPreviewContainer');
+                if (previewEl) previewEl.innerHTML = '';
                 await saveCloudData();
             }
             document.getElementById('uploadSuccessMsg').classList.remove('hidden');
@@ -6445,8 +6470,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (modal) modal.classList.remove('hidden');
         }
 
-        function closeNewDriverRegistrationModal() {
+		function closeNewDriverRegistrationModal() {
             currentEditingDriverIndex = null;
+            stagedDriverAttachments = [];
+            const previewEl = document.getElementById('regDriverFilePreview');
+            if (previewEl) previewEl.innerHTML = '';
             document.getElementById('driverRegModal').classList.add('hidden');
         }
 
@@ -7502,19 +7530,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
             el.className = 'pdf-export-wrapper p-5 bg-white text-slate-900 font-sans space-y-4';
             el.innerHTML = `
                 <div class="flex justify-between items-center border-b-2 border-slate-300 pb-3 mb-2">
-                    <div>
+					<div>
                         <h1 class="text-xl font-extrabold text-slate-900">SKYMOVER TRANSPORTATION</h1>
-                        <p class="text-sm font-bold text-purple-800">${tpl.name} (${schema.label})</p>
-                        ${tpl.notes ? `<p class="text-xs text-slate-600 mt-1">${tpl.notes}</p>` : ''}
+                        <p class="text-sm font-bold text-purple-800">${escapeHtml(tpl.name)} (${escapeHtml(schema.label)})</p>
+                        ${tpl.notes ? `<p class="text-xs text-slate-600 mt-1">${escapeHtml(tpl.notes)}</p>` : ''}
                     </div>
                     <div class="text-right text-[11px] font-mono text-slate-500">
                         Generated: ${new Date().toLocaleString()}<br>Records: ${rows.length}
                     </div>
                 </div>
                 <table class="w-full text-left text-[10px] border-collapse border border-slate-300">
-                    <thead><tr class="bg-slate-100 font-bold">${cols.map(c => `<th class="border p-1.5 uppercase">${c}</th>`).join('')}</tr></thead>
+					<thead><tr class="bg-slate-100 font-bold">${cols.map(c => `<th class="border p-1.5 uppercase">${escapeHtml(c)}</th>`).join('')}</tr></thead>
                     <tbody>
-                        ${rows.length ? rows.map(r => `<tr>${cols.map(c => `<td class="border p-1.5">${r[c] !== undefined && r[c] !== null ? r[c] : '—'}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="border p-4 text-center text-slate-500">No records available.</td></tr>`}
+                        ${rows.length ? rows.map(r => `<tr>${cols.map(c => `<td class="border p-1.5">${r[c] !== undefined && r[c] !== null ? escapeHtml(r[c]) : '—'}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${cols.length}" class="border p-4 text-center text-slate-500">No records available.</td></tr>`}
                     </tbody>
                 </table>
                 <div class="mt-6 text-center text-[10px] text-slate-400 border-t pt-3">© 2026 Skymover Transport Corporation • Custom Report Template Output</div>
@@ -8254,8 +8282,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return `
                     <tr class="border-b hover:bg-slate-50">
                         <td class="p-2.5 text-center"><input type="checkbox" class="orphan-file-chk rounded text-rose-600" value="${idx}" checked></td>
-                        <td class="p-2.5 font-mono text-[11px] font-bold text-sky-800">${f.folder}</td>
-                        <td class="p-2.5 font-mono text-[11px] text-slate-900 break-all"><a href="${publicUrl}" target="_blank" class="hover:underline text-slate-900">${f.name}</a></td>
+						<td class="p-2.5 font-mono text-[11px] font-bold text-sky-800">${escapeHtml(f.folder)}</td>
+                        <td class="p-2.5 font-mono text-[11px] text-slate-900 break-all"><a href="${escapeAttr(publicUrl)}" target="_blank" rel="noopener noreferrer" class="hover:underline text-slate-900">${escapeHtml(f.name)}</a></td>
                         <td class="p-2.5 font-mono text-[11px] text-right">${sizeKb} KB</td>
                         <td class="p-2.5 font-mono text-[10px] text-slate-600">${dateLabel}</td>
                         <td class="p-2.5 text-right"><button onclick="deleteSingleOrphanedFile(${idx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Remove</button></td>
@@ -8673,10 +8701,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 }
 
-                yardDb.expenses.splice(index, 1);
+				yardDb.expenses.splice(index, 1);
                 safeLocalStorageSet(YARD_KEY, yardDb);
                 renderYardExpenses();
                 renderYardRevenue();
+                refreshYardDashboard();
 
                 await saveCloudData();
             } finally {
@@ -8852,7 +8881,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         releasePhotos: c.release_photos || []
                     }));
 
-                    const pendingLocalOnly = (yardDb.containers || []).filter(localItem => !localItem || !localItem.id);
+					const currentLocalContainers = Array.isArray(yardDb?.containers) ? yardDb.containers : [];
+                    const pendingLocalOnly = currentLocalContainers.filter(localItem => !localItem || !localItem.id);
                     const cloudIds = new Set(cloudContainers.map(c => String(c.id)));
                     const remainingLocal = pendingLocalOnly.filter(l => !l.id || !cloudIds.has(String(l.id)));
 
@@ -9020,10 +9050,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 }
 
-                yardDb.revenues.splice(index, 1);
+				yardDb.revenues.splice(index, 1);
                 safeLocalStorageSet(YARD_KEY, yardDb);
                 renderYardRevenue();
                 refreshYardDashboard();
+                if (typeof renderYardReports === 'function') renderYardReports();
 
                 await saveCloudData();
             } finally {
@@ -9032,7 +9063,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-        async function deleteYardMovementEntry(index) {
+		async function deleteYardMovementEntry(index) {
             if (!requireAdminExecution("delete a Yard Movement record")) return;
             const movements = yardDb.movements || [];
             const target = movements[index];
@@ -9052,8 +9083,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             yardDb.movements.splice(index, 1);
             await saveCloudData();
-            renderYardReports();
+            refreshYard();
             refreshYardDashboard();
+            renderYardReports();
         }
 
 		async function removeGateNotificationsByContainer(containerNo) {
@@ -9103,12 +9135,53 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return !(String(c.number || '').trim().toUpperCase() === cleanNo && c.status === 'Pending');
             });
 
+			if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+            const hasGateInMov = yardDb.movements.some(
+                m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
+                     String(m.container || '').trim().toUpperCase() === cleanNo
+            );
+            if (!hasGateInMov) {
+                const gateInMovRecord = {
+                    date: target.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
+                    etaDate: target.etaDate || '',
+                    gateInToD: target.gateInToD || 'MORNING',
+                    kind: 'GATE-IN',
+                    container: cleanNo,
+                    size: target.size || '',
+                    type: target.type || 'Dry',
+                    line: target.line || '',
+                    truckingName: target.truckingName || '',
+                    plate: target.plate || '',
+                    driver: target.driver || '',
+                    equipment: target.equipment || '',
+                    eir: target.eir || '',
+                    condition: target.condition || 'Good',
+                    status: target.status,
+                    block: target.block || 'A',
+                    bay: target.bay || 'BAY-1',
+                    row: target.row || 'GROUND',
+                    tier: target.tier || '1',
+                    vanInAmount: Number(target.vanInAmount || 0),
+                    vanInStats: target.vanInStats || 'PAID',
+                    remarks: target.remarks || '',
+                    amount: Number(target.vanInAmount || 0),
+                    totalAmount: Number(target.vanInAmount || 0),
+                    photos: Array.isArray(target.photos) ? [...target.photos] : []
+                };
+                yardDb.movements.unshift(gateInMovRecord);
+                void insertYardMovementToSupabase(gateInMovRecord);
+            }
+
+            refreshYard();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
+            populateYardOutContainerDropdown();
+
             await syncYardContainerToSupabase(target);
             await removeGateNotificationsByContainer(cleanNo);
             await saveCloudData();
-            await fetchClientGateNotifications();
-            refreshYard();
-            populateYardOutContainerDropdown();
+            renderClientGateNotificationsTable();
+            void fetchClientGateNotifications();
             showSkymoverNotice(`Container ${cleanNo} has been accepted, added to Master Inventory as Available, and removed from Pending Client QR Submissions.`, 'success');
         }
 
@@ -9330,7 +9403,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             activeHubs.forEach(h => {
                 const hLat = parseFloat(h.lat), hLng = parseFloat(h.lng);
                 if (!isNaN(hLat) && !isNaN(hLng)) {
-                    L.circleMarker([hLat, hLng], { radius: 6, color: '#10b981', fillColor: '#34d399', fillOpacity: 0.7, weight: 1.5 }).bindTooltip(`Existing Hub: ${h.name}`).addTo(hubPickerLeafletMap);
+                    L.circleMarker([hLat, hLng], { radius: 6, color: '#10b981', fillColor: '#34d399', fillOpacity: 0.7, weight: 1.5 }).bindTooltip(`Existing Hub: ${escapeHtml(h.name)}`).addTo(hubPickerLeafletMap);
                 }
             });
 
@@ -9589,7 +9662,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const existing = (editIndex !== null && db.hubLocations && db.hubLocations[editIndex]) ? db.hubLocations[editIndex] : null;
                 titleEl.innerHTML = `<i class="fa-solid fa-map-location-dot text-emerald-400 mr-2"></i> ${existing ? 'Edit' : 'Assign New'} Hub Location`;
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Hub Name *</label><input type="text" id="beInput1" required value="${existing ? existing.name : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white" placeholder="e.g. Valenzuela Empty Container Depot"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Hub Name *</label><input type="text" id="beInput1" required value="${existing ? escapeAttr(existing.name) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white" placeholder="e.g. Valenzuela Empty Container Depot"></div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div><label class="block text-slate-300 mb-1 font-semibold">Hub Type *</label><select id="beInput2" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white">
                             <option ${existing && existing.type === 'Terminal Hub' ? 'selected' : ''}>Terminal Hub</option>
@@ -9621,7 +9694,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <div><label class="block text-slate-300 mb-1 font-semibold">Latitude *</label><input type="number" step="any" id="beHubLat" oninput="syncHubPickerFromInputs()" required value="${existing ? existing.lat : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono"></div>
                         <div><label class="block text-slate-300 mb-1 font-semibold">Longitude *</label><input type="number" step="any" id="beHubLng" oninput="syncHubPickerFromInputs()" required value="${existing ? existing.lng : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white font-mono"></div>
                     </div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Address / Corridor Description</label><input type="text" id="beHubAddress" value="${existing ? (existing.address || '') : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Address / Corridor Description</label><input type="text" id="beHubAddress" value="${existing ? escapeAttr(existing.address || '') : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                 `;
                 fieldsContainer.innerHTML = html;
                 setTimeout(() => initHubLocationPickerMap(), 120);
@@ -9737,8 +9810,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return true;
         }
 
-        function closeBackendEntryModal() {
+		function closeBackendEntryModal() {
             currentEditingRecordIndex = null;
+            stagedBackendAttachments = [];
+            const previewEl = document.getElementById('backendEntryFilePreview');
+            if (previewEl) previewEl.innerHTML = '';
             if (hubPickerLeafletMap) { hubPickerLeafletMap.remove(); hubPickerLeafletMap = null; hubPickerMarker = null; hubPickerCircle = null; }
             const modal = document.getElementById('backendEntryModal');
             if(modal) modal.classList.add('hidden');
@@ -10885,17 +10961,175 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     photos: (existingIdx >= 0 && Array.isArray(yardDb.containers[existingIdx].photos)) ? yardDb.containers[existingIdx].photos : []
                 };
 
-                if (existingIdx >= 0) {
+				if (existingIdx >= 0) {
                     yardDb.containers[existingIdx] = mergedContainer;
                 } else {
                     yardDb.containers.unshift(mergedContainer);
                 }
 
-                await syncYardContainerToSupabase(mergedContainer);
-                await saveCloudData();
+                if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+                const hasGateInMov = yardDb.movements.some(
+                    m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
+                         String(m.container || '').trim().toUpperCase() === containerNo
+                );
+                if (!hasGateInMov) {
+                    const gateInMovRecord = {
+                        date: mergedContainer.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
+                        etaDate: mergedContainer.etaDate || '',
+                        gateInToD: mergedContainer.gateInToD || 'MORNING',
+                        kind: 'GATE-IN',
+                        container: containerNo,
+                        size: mergedContainer.size || '',
+                        type: mergedContainer.type || 'Dry',
+                        line: mergedContainer.line || '',
+                        truckingName: mergedContainer.truckingName || '',
+                        plate: mergedContainer.plate || '',
+                        driver: mergedContainer.driver || '',
+                        equipment: mergedContainer.equipment || '',
+                        eir: mergedContainer.eir || '',
+                        condition: mergedContainer.condition || 'Good',
+                        status: mergedContainer.status,
+                        block: mergedContainer.block || 'A',
+                        bay: mergedContainer.bay || 'BAY-1',
+                        row: mergedContainer.row || 'GROUND',
+                        tier: mergedContainer.tier || '1',
+                        vanInAmount: Number(mergedContainer.vanInAmount || 0),
+                        vanInStats: mergedContainer.vanInStats || 'PAID',
+                        remarks: mergedContainer.remarks || '',
+                        amount: Number(mergedContainer.vanInAmount || 0),
+                        totalAmount: Number(mergedContainer.vanInAmount || 0),
+                        photos: Array.isArray(mergedContainer.photos) ? [...mergedContainer.photos] : []
+                    };
+                    yardDb.movements.unshift(gateInMovRecord);
+                    void insertYardMovementToSupabase(gateInMovRecord);
+                }
+            } else {
+                if (!Array.isArray(yardDb.containers)) yardDb.containers = [];
+                const gateOutDateStr = formatIsoToLocalDateTimeInput(new Date().toISOString());
+                const etaPulloutStr = req.eta_pullout_datetime ? formatIsoToLocalDateTimeInput(req.eta_pullout_datetime) : '';
+                const gateOutToDStr = req.gate_out_time_of_day || 'MORNING';
+                const customerStr = (req.release_to_customer || '').trim();
+                const plateStr = String(req.truck_plate_number || '').trim().toUpperCase();
+                const driverStr = (req.driver_name || '').trim();
+                const eqStr = (req.equipment || '').trim();
+                const eirStr = (req.gate_out_eir_ref || '').trim();
+                const remarksStr = (req.remarks || '').trim();
+                const outPhotos = Array.isArray(req.photos) ? [...req.photos] : [];
+
+                const existingActiveIdx = yardDb.containers.findIndex(
+                    c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
+                );
+
+                let targetContainer;
+                if (existingActiveIdx >= 0) {
+                    targetContainer = yardDb.containers[existingActiveIdx];
+                    targetContainer.status = 'Released';
+                    delete targetContainer.pendingGateOut;
+                    delete targetContainer.rejectedGateOut;
+                    targetContainer.gateOutDate = gateOutDateStr;
+                    if (etaPulloutStr) targetContainer.etaPulloutDate = etaPulloutStr;
+                    targetContainer.gateOutToD = gateOutToDStr;
+                    if (customerStr) targetContainer.releaseCustomer = customerStr;
+                    if (plateStr) targetContainer.plate = plateStr;
+                    if (driverStr) targetContainer.driver = driverStr;
+                    if (eqStr) {
+                        targetContainer.gateOutEquipment = eqStr;
+                        targetContainer.equipment = eqStr;
+                    }
+                    if (remarksStr) {
+                        targetContainer.remarks = targetContainer.remarks
+                            ? `${targetContainer.remarks} | Gate-Out: ${remarksStr}`
+                            : remarksStr;
+                    }
+                    if (outPhotos.length > 0) {
+                        targetContainer.releasePhotos = outPhotos;
+                    }
+                } else {
+                    targetContainer = {
+                        number: containerNo,
+                        size: '20FT',
+                        type: 'Dry',
+                        line: '—',
+                        truckingName: customerStr,
+                        plate: plateStr,
+                        driver: driverStr,
+                        equipment: eqStr,
+                        gateOutEquipment: eqStr,
+                        eir: eirStr,
+                        condition: 'Good',
+                        status: 'Released',
+                        block: 'A',
+                        bay: 'BAY-1',
+                        row: 'GROUND',
+                        tier: '1',
+                        vanInAmount: 0,
+                        vanInStats: 'PAID',
+                        vanOutAmount: 0,
+                        date: gateOutDateStr,
+                        gateOutDate: gateOutDateStr,
+                        etaPulloutDate: etaPulloutStr,
+                        gateOutToD: gateOutToDStr,
+                        releaseCustomer: customerStr,
+                        remarks: remarksStr,
+                        photos: [],
+                        releasePhotos: outPhotos
+                    };
+                    yardDb.containers.unshift(targetContainer);
+                }
+
+                if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+                const gateOutMovRecord = {
+                    date: gateOutDateStr,
+                    etaPulloutDate: etaPulloutStr,
+                    gateOutToD: gateOutToDStr,
+                    kind: 'GATE-OUT',
+                    container: containerNo,
+                    customer: customerStr,
+                    plate: plateStr || targetContainer.plate || '',
+                    driver: driverStr || targetContainer.driver || '',
+                    eir: eirStr,
+                    equipment: eqStr || targetContainer.equipment || '',
+                    storageDays: targetContainer.storageDays || 0,
+                    vanInAmount: Number(targetContainer.vanInAmount || 0),
+                    vanOutAmount: Number(targetContainer.vanOutAmount || 0),
+                    amount: 0,
+                    totalAmount: 0,
+                    remarks: remarksStr,
+                    photos: outPhotos
+                };
+                yardDb.movements.unshift(gateOutMovRecord);
+                void insertYardMovementToSupabase(gateOutMovRecord);
             }
 
-			if (supabaseClient && req.id !== undefined && req.id !== null) {
+            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter((_, i) => i !== idx);
+            clientQrReviewedCounts.accepted = Number(clientQrReviewedCounts.accepted || 0) + 1;
+            if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
+                clientQrSubmissionStats.pending = pendingClientGateNotifications.length;
+                clientQrSubmissionStats.accepted = Number(clientQrSubmissionStats.accepted || 0) + 1;
+                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
+            }
+
+            renderClientGateNotificationsTable();
+            refreshYard();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
+            populateYardOutContainerDropdown();
+
+            if (isGateIn) {
+                const acceptedRec = (yardDb.containers || []).find(
+                    c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
+                );
+                if (acceptedRec) await syncYardContainerToSupabase(acceptedRec);
+                await saveCloudData();
+            } else {
+                const releasedRec = (yardDb.containers || []).find(
+                    c => String(c.number || '').trim().toUpperCase() === containerNo && c.status === 'Released'
+                );
+                if (releasedRec) await syncYardContainerToSupabase(releasedRec);
+                await saveCloudData();
+            }
+			
+            if (supabaseClient && req.id !== undefined && req.id !== null) {
                 try {
                     await supabaseClient
                         .from('gate_notifications')
@@ -10906,12 +11140,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-            clientQrReviewedCounts.accepted = Number(clientQrReviewedCounts.accepted || 0) + 1;
-
-            await fetchClientGateNotifications();
-            refreshYard();
-            populateYardOutContainerDropdown();
-            showSkymoverNotice(`Accepted ${containerNo} from Client QR queue.`, 'success');
+            void fetchClientGateNotifications();
+            showSkymoverNotice(`Accepted ${escapeHtml(containerNo)} from Client QR queue.`, 'success');
         }
 
 		async function rejectClientGateNotification(idx) {
@@ -10925,7 +11155,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
             );
             if (!ok) return;
 
-			if (supabaseClient && req.id !== undefined && req.id !== null) {
+			const rejectedNo = String(req.container_number || '').trim().toUpperCase();
+            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter((_, i) => i !== idx);
+            clientQrReviewedCounts.rejected = Number(clientQrReviewedCounts.rejected || 0) + 1;
+            if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
+                clientQrSubmissionStats.pending = pendingClientGateNotifications.length;
+                clientQrSubmissionStats.rejected = Number(clientQrSubmissionStats.rejected || 0) + 1;
+                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
+            }
+
+            renderClientGateNotificationsTable();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
+
+            if (supabaseClient && req.id !== undefined && req.id !== null) {
                 try {
                     await supabaseClient
                         .from('gate_notifications')
@@ -10936,10 +11179,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-            clientQrReviewedCounts.rejected = Number(clientQrReviewedCounts.rejected || 0) + 1;
-
-            await fetchClientGateNotifications();
-            showSkymoverNotice(`Rejected Client QR submission for ${req.container_number || 'container'}.`, 'warning');
+            void fetchClientGateNotifications();
+            showSkymoverNotice(`Rejected Client QR submission for ${escapeHtml(rejectedNo || 'container')}.`, 'warning');
         }
 		
 		function highlightInventorySearchTerm(text, query) {
@@ -11214,13 +11455,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     } catch (err) {}
                 }
 
-                yardDb.containers.splice(idx, 1);
+				yardDb.containers.splice(idx, 1);
                 if (Array.isArray(yardDb.movements) && targetContainerNo) {
                     yardDb.movements = yardDb.movements.filter(m => (m.container || '').trim().toUpperCase() !== targetContainerNo);
                 }
 
                 await saveCloudData();
                 refreshYard();
+                refreshYardDashboard();
                 renderYardReports();
             }
         }
@@ -11308,9 +11550,25 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                photos: [...stagedGateInPhotos]
 			            };
 			
-						if (supabaseClient) {
-			                const { error } = await supabaseClient.from('gate_notifications').insert([requestPayload]);
+						const tempId = `local-qr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+			            const localQueueItem = {
+			                id: tempId,
+			                review_status: 'PENDING',
+			                status: 'Pending',
+			                created_at: signedAtIso,
+			                ...requestPayload
+			            };
+
+			            if (supabaseClient) {
+			                const { data: insertedRows, error } = await supabaseClient
+			                    .from('gate_notifications')
+			                    .insert([requestPayload])
+			                    .select('id')
+			                    .limit(1);
 			                if (error) throw error;
+			                if (Array.isArray(insertedRows) && insertedRows[0]?.id !== undefined && insertedRows[0]?.id !== null) {
+			                    localQueueItem.id = insertedRows[0].id;
+			                }
 			
 			                const pendingInventoryRow = {
 			                    container_number: containerNo,
@@ -11370,6 +11628,46 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                photos: [...stagedGateInPhotos]
 			            });
 			
+						if (!Array.isArray(pendingClientGateNotifications)) pendingClientGateNotifications = [];
+			            pendingClientGateNotifications.unshift(localQueueItem);
+			            if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
+			                clientQrSubmissionStats.pending = pendingClientGateNotifications.length;
+			                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
+			            }
+
+						if (!Array.isArray(yardDb.containers)) yardDb.containers = [];
+			            const existingPendingIdx = yardDb.containers.findIndex(
+			                c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
+			            );
+						if (existingPendingIdx === -1) {
+			                yardDb.containers.unshift({
+			                    number: containerNo,
+			                    size: requestPayload.size,
+			                    type: requestPayload.container_type,
+			                    line: requestPayload.shipping_line,
+			                    truckingName: requestPayload.trucking_name,
+			                    plate: requestPayload.truck_plate_number,
+			                    driver: requestPayload.driver_name,
+			                    equipment: requestPayload.equipment || '',
+			                    eir: requestPayload.eir_ref,
+			                    condition: requestPayload.condition,
+			                    status: 'Pending',
+			                    block: requestPayload.block,
+			                    bay: requestPayload.bay,
+			                    row: requestPayload.yard_row,
+			                    tier: requestPayload.tier,
+			                    vanInAmount: 0,
+			                    vanInStats: 'PENDING_REVIEW',
+			                    vanOutAmount: 0,
+			                    date: formatIsoToLocalDateTimeInput(requestPayload.gate_in_date),
+			                    etaDate: formatIsoToLocalDateTimeInput(requestPayload.eta_date),
+			                    gateInToD: requestPayload.gate_in_tod,
+			                    remarks: requestPayload.remarks,
+			                    photos: [...stagedGateInPhotos]
+			                });
+			            }
+			            safeLocalStorageSet(YARD_KEY, yardDb);
+
 			            clearGateInFormAndPhotos();
 			            showSkymoverNotice(`Gate-In request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
 			        } catch (err) {
@@ -11501,6 +11799,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
 
 				await saveCloudData();
+                if (typeof refreshYardDashboard === 'function') refreshYardDashboard();
+                if (typeof renderYardReports === 'function') renderYardReports();
                 clearGateInFormAndPhotos();
                 populateYardOutContainerDropdown();
                 switchYardTab('yardInventory');
@@ -11591,8 +11891,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (!match || !match.date) return;
 
             const gateInTime = new Date(match.date).getTime();
-            const gateOutDateVal = document.getElementById('calcGateOutDate').value;
-            if(!gateOutDateVal) return;
+			const gateOutDateVal = document.getElementById('calcGateOutDate').value;
+            if(!gateOutDateVal) {
+                document.getElementById('calcStorageDays').value = '0';
+                document.getElementById('calcTotalAmount').value = '0.00';
+                return;
+            }
             const gateOutTime = new Date(gateOutDateVal).getTime();
 
             const diffDays = Math.max(1, Math.ceil((gateOutTime - gateInTime) / (1000 * 60 * 60 * 24)));
@@ -11697,17 +12001,54 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                photos: [...stagedGateOutPhotos]
 			            };
 			
+						const tempOutId = `local-qr-out-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+			            const localOutQueueItem = {
+			                id: tempOutId,
+			                review_status: 'PENDING',
+			                status: 'Pending',
+			                created_at: new Date().toISOString(),
+			                ...notifPayload
+			            };
+
 			            if (supabaseClient) {
-			                const { error } = await supabaseClient.from('gate_notifications').insert([notifPayload]);
+			                const { data: insertedOutRows, error } = await supabaseClient
+			                    .from('gate_notifications')
+			                    .insert([notifPayload])
+			                    .select('id')
+			                    .limit(1);
 			                if (error) throw error;
+			                if (Array.isArray(insertedOutRows) && insertedOutRows[0]?.id !== undefined && insertedOutRows[0]?.id !== null) {
+			                    localOutQueueItem.id = insertedOutRows[0].id;
+			                }
 			            }
-			
+
 			            await sendGateOutEmailNotification({
 			                ...notifPayload,
 			                remarks,
 			                photos: [...stagedGateOutPhotos]
 			            });
-			
+
+						if (!Array.isArray(pendingClientGateNotifications)) pendingClientGateNotifications = [];
+			            pendingClientGateNotifications.unshift(localOutQueueItem);
+			            if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
+			                clientQrSubmissionStats.pending = pendingClientGateNotifications.length;
+			                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
+			            }
+
+			            if (Array.isArray(yardDb.containers)) {
+			                const matchedYardContainer = yardDb.containers.find(
+			                    c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
+			                );
+			                if (matchedYardContainer) {
+			                    matchedYardContainer.status = 'Pending Gate-Out';
+			                    matchedYardContainer.releaseCustomer = customer;
+			                    matchedYardContainer.gateOutEquipment = equipment;
+			                    matchedYardContainer.etaPulloutDate = formatIsoToLocalDateTimeInput(etaPulloutDate);
+			                    matchedYardContainer.gateOutToD = gateOutToD;
+			                }
+			            }
+			            safeLocalStorageSet(YARD_KEY, yardDb);
+
 			            form.reset();
 			            clearGateOutPhotos();
 			            showSkymoverNotice(`Gate-Out request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
@@ -11771,16 +12112,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 match.pendingGateOut = gateOutDetails;
                 await syncYardContainerToSupabase(match);
                 await saveCloudData();
-                form.reset();
-                clearGateOutPhotos();
+                clearGateOutFormAndPhotos();
                 populateYardOutContainerDropdown();
                 switchYardTab('yardInventory');
                 alert('⏳ Gate-Out confirmation submitted! Status is now Pending Gate-Out until a Yard Manager accepts or rejects it.');
                 return;
             }
 
-            await finalizeContainerGateOutRelease(match, gateOutDetails);
+			await finalizeContainerGateOutRelease(match, gateOutDetails);
             await saveCloudData();
+            if (typeof refreshYardDashboard === 'function') refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
             form.reset();
             clearGateOutPhotos();
             populateYardOutContainerDropdown();
@@ -11888,10 +12230,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 releasePhotos: target.releasePhotos || []
             };
 
-            await finalizeContainerGateOutRelease(target, details);
-            await saveCloudData();
+			await finalizeContainerGateOutRelease(target, details);
             refreshYard();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
             populateYardOutContainerDropdown();
+            await saveCloudData();
             showSkymoverNotice(`Container ${target.number} accepted and marked Released.`, 'success');
         }
 
@@ -11922,10 +12266,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 reason: (rejectReason || '').trim(),
                 previousDetails: previousGateOut
             };
+			refreshYard();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
+            populateYardOutContainerDropdown();
+
             await syncYardContainerToSupabase(target);
             await saveCloudData();
-            refreshYard();
-            populateYardOutContainerDropdown();
             showSkymoverNotice(`Gate-Out for ${target.number} rejected and returned to Dispatcher for re-editing.`, 'warning');
         }
 
@@ -12874,15 +13221,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             };
                         }
 
-                        deduplicateAllCollections();
+						deduplicateAllCollections();
                         await saveCloudData();
                         refreshHubDatalist();
                         refreshYard();
+                        refreshYardDashboard();
                         renderYardRevenue();
                         renderYardExpenses();
                         renderYardReports();
-                        populateYardOutContainerDropdown();
+						populateYardOutContainerDropdown();
                         renderTransshipmentTable();
+                        if (typeof refreshDriverSmsInbox === 'function') refreshDriverSmsInbox();
+                        if (typeof renderDriverGeofenceAlerts === 'function') renderDriverGeofenceAlerts();
+						if (event.target) event.target.value = '';
                         showSkymoverNotice('Unified enterprise backup successfully restored and synced.', 'success');
                     } catch(err) {
 						showSkymoverNotice(`Error parsing backup file: ${escapeHtml(err.message || err)}`, 'error');
@@ -12902,7 +13253,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 					<td class="p-3">${escapeHtml(t.origin)}</td>
 					<td class="p-3 font-mono">${escapeHtml(t.container)}</td>
                     <td class="p-3 font-bold text-emerald-400">₱${Number(t.commission || 0).toLocaleString()}</td>
-                    <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${t.status.includes('Accepted') ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${t.status}</span></td>
+                    <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-bold ${String(t.status || '').includes('Accepted') ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${escapeHtml(t.status)}</span></td>
                     <td class="p-3 text-right">
                         ${canApprove ? `<button onclick="acceptTransshipmentOrder(${idx})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-[10px] font-bold mr-1">Accept</button>
                         <button onclick="rejectTransshipmentOrder(${idx})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded text-[10px] font-bold">Reject</button>` : '<span class="text-[10px] text-slate-400">View Only</span>'}
