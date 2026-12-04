@@ -11374,13 +11374,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				    const exportReleasedPdfBtn = `<button type="button" id="exportReleasedContainerPdfBtn_${idx}" onclick="exportReleasedContainerPDF(${idx})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded font-bold text-[10px] shadow"><i class="fa-solid fa-file-pdf mr-1"></i>Export PDF</button>`;
 				    actionsHtml = `${viewBtn} ${exportReleasedPdfBtn} <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
 				} else if (isPendingGateOut) {
-                    const adminEditStatusBtn = isAdmin
-                        ? `<button type="button" onclick="editPendingGateOutStatus(${idx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit Status</button>`
+                    const adminEditSubmissionBtn = isAdmin
+                        ? `<button type="button" onclick="editPendingGateOutStatus(${idx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>`
                         : '';
                     actionsHtml = canAcceptPending
-                        ? `${viewBtn} ${adminEditStatusBtn} <button onclick="acceptDispatcherGateOut(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>
+                        ? `${viewBtn} ${adminEditSubmissionBtn} <button onclick="acceptDispatcherGateOut(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>
                            <button onclick="rejectDispatcherGateOut(${idx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Reject</button>`
-                        : `${viewBtn} ${adminEditStatusBtn} <span class="text-[10px] text-amber-700 font-semibold">Awaiting Yard Manager</span>`;
+                        : `${viewBtn} ${adminEditSubmissionBtn} <span class="text-[10px] text-amber-700 font-semibold">Awaiting Yard Manager</span>`;
 				} else if (canYardEdit) {
                     const acceptBtn = (isPending && canAcceptPending)
                         ? `<button onclick="acceptPendingContainerEntry(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>`
@@ -12282,8 +12282,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             showSkymoverNotice(`Gate-Out for ${target.number} rejected and returned to Dispatcher for re-editing.`, 'warning');
         }
 
-		async function editPendingGateOutStatus(index) {
-            if (!requireAdminExecution("edit status of a Pending Gate-Out container")) return;
+		let currentEditingPendingGateOutIndex = null;
+
+		function editPendingGateOutStatus(index) {
+            if (!requireAdminExecution("edit a dispatcher's Pending Gate-Out submission")) return;
             const containers = yardDb.containers || [];
             const target = containers[index];
             if (!target) {
@@ -12295,24 +12297,192 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-            const allowedStatuses = ['Available', 'Reserved', 'Hold', 'Pending', 'Pending Gate-Out'];
-            const inputStatus = prompt(
-                `Update status for Container ${target.number} (currently Pending Gate-Out).\nAllowed statuses: ${allowedStatuses.join(', ')}`,
-                target.status
-            );
-            if (inputStatus === null) return;
+            const modal = document.getElementById('subModuleModal');
+            const content = document.getElementById('subModuleContent');
+            if (!modal || !content) return;
 
-            const normalized = allowedStatuses.find(s => s.toLowerCase() === inputStatus.trim().toLowerCase());
-            if (!normalized) {
-                alert(`Invalid status "${inputStatus}". Allowed values: ${allowedStatuses.join(', ')}`);
-                return;
-            }
+            currentEditingPendingGateOutIndex = index;
+            const pending = target.pendingGateOut || {};
+            const gateInTime = target.date ? new Date(target.date).getTime() : NaN;
+            const defaultOutDt = formatIsoToLocalDateTimeInput(pending.gateOutDate || target.gateOutDate || new Date());
+            const defaultEtaDt = formatIsoToLocalDateTimeInput(pending.etaPulloutDate || target.etaPulloutDate || defaultOutDt);
+            const defaultRate = pending.storageRate ?? target.storageRate ?? 300;
+            const defaultVanOut = pending.vanOutAmount ?? target.vanOutAmount ?? 0;
+            const computedDays = (!isNaN(gateInTime) && defaultOutDt)
+                ? Math.max(1, Math.ceil((new Date(defaultOutDt).getTime() - gateInTime) / (1000 * 60 * 60 * 24)))
+                : (pending.storageDays ?? target.storageDays ?? 1);
+            const vanInAmt = parseFloat(target.vanInAmount) || 0;
+            const unpaidVanIn = String(target.vanInStats || '').toUpperCase() === 'UNPAID' ? vanInAmt : 0;
+            const computedTotal = (computedDays * Number(defaultRate) + Number(defaultVanOut) + unpaidVanIn).toFixed(2);
 
-            if (normalized !== 'Pending Gate-Out') {
+            content.innerHTML = `
+                <div class="flex justify-between items-center mb-4 text-white">
+                    <div>
+                        <h3 class="text-xl font-bold"><i class="fa-solid fa-pen-to-square text-amber-400 mr-2"></i> Edit Dispatcher Gate-Out Submission: <span class="font-mono text-sky-300">${escapeHtml(target.number)}</span></h3>
+                        <p class="text-xs text-slate-300">Admin-only editor for dispatcher-submitted Gate-Out details (remains Pending Gate-Out unless status is changed).</p>
+                    </div>
+                </div>
+                <form id="editPendingGateOutForm" onsubmit="savePendingGateOutEdit(event)" class="bg-white text-slate-900 rounded-2xl p-5 space-y-4 text-xs font-medium">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Release To / Customer *</label>
+                            <input type="text" id="editPgCustomer" required value="${escapeAttr(pending.customer || target.releaseCustomer || '')}" class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Truck Plate Number *</label>
+                            <input type="text" id="editPgPlate" required value="${escapeAttr(pending.plate || target.plate || '')}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Driver Name</label>
+                            <input type="text" id="editPgDriver" value="${escapeAttr(pending.driver || target.driver || '')}" class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Equipment *</label>
+                            <select id="editPgEquipment" required class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                                ${['Crawler Crane', 'Boom Truck', 'Mobile Crane', 'Forklift'].map(eq => {
+                                    const curEq = pending.gateOutEquipment || target.gateOutEquipment || target.equipment || '';
+                                    return `<option value="${eq}" ${curEq === eq ? 'selected' : ''}>${eq}</option>`;
+                                }).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Gate-Out EIR / Reference *</label>
+                            <input type="text" id="editPgEir" required value="${escapeAttr(pending.eirRef || target.eir || '')}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Container Status *</label>
+                            <select id="editPgStatus" required class="p-2 border rounded-lg w-full bg-white text-slate-900 font-bold">
+                                ${['Pending Gate-Out', 'Available', 'Reserved', 'Hold', 'Pending'].map(st =>
+                                    `<option value="${st}" ${target.status === st ? 'selected' : ''}>${st}</option>`
+                                ).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Storage Fee Type</label>
+                            <select id="editPgFeeType" class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                                ${['Dry Van', 'Reefer Van', 'Flat Rack', 'Open Top'].map(ft => {
+                                    const curFt = pending.storageFeeType || target.storageFeeType || 'Dry Van';
+                                    return `<option value="${ft}" ${curFt === ft ? 'selected' : ''}>${ft}</option>`;
+                                }).join('')}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Storage Rate / Day (₱)</label>
+                            <input type="number" step="any" id="editPgRate" oninput="recalcPendingGateOutModal(${Number(index)})" value="${escapeAttr(defaultRate)}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Van Out Amount (₱)</label>
+                            <input type="number" step="any" id="editPgVanOut" oninput="recalcPendingGateOutModal(${Number(index)})" value="${escapeAttr(defaultVanOut)}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Gate-Out Date &amp; Time *</label>
+                            <input type="datetime-local" id="editPgDate" required onchange="recalcPendingGateOutModal(${Number(index)})" value="${escapeAttr(defaultOutDt)}" class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">(ETA) Pull-Out Date &amp; Time *</label>
+                            <input type="datetime-local" id="editPgEta" required value="${escapeAttr(defaultEtaDt)}" class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Gate-Out Time of Day *</label>
+                            <select id="editPgTod" required class="p-2 border rounded-lg w-full bg-white text-slate-900">
+                                ${['MORNING', 'AFTERNOON', 'EVENING'].map(tod => {
+                                    const curTod = pending.gateOutToD || target.gateOutToD || 'MORNING';
+                                    return `<option value="${tod}" ${curTod === tod ? 'selected' : ''}>${tod}</option>`;
+                                }).join('')}
+                            </select>
+                        </div>
+                        <div class="bg-amber-50 p-3 rounded-xl border border-amber-200">
+                            <span class="font-bold text-amber-900 block">Storage Days</span>
+                            <input type="number" id="editPgDays" readonly value="${escapeAttr(computedDays)}" class="text-lg font-extrabold text-amber-800 bg-transparent border-0 p-0 w-full">
+                        </div>
+                        <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+                            <span class="font-bold text-emerald-900 block">Total Amount (₱)</span>
+                            <input type="text" id="editPgTotal" readonly value="${escapeAttr(computedTotal)}" class="text-lg font-extrabold text-emerald-800 bg-transparent border-0 p-0 w-full font-mono">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="font-bold text-slate-800 block mb-1">Remarks</label>
+                            <textarea id="editPgRemarks" rows="2" class="p-2 border rounded-lg w-full bg-white text-slate-900">${escapeHtml(pending.remarks || target.remarks || '')}</textarea>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="currentEditingPendingGateOutIndex = null; closeSubModule();" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Cancel</button>
+                        <button type="submit" class="bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 rounded-lg font-bold shadow">Save Dispatcher Submission</button>
+                    </div>
+                </form>
+            `;
+            modal.classList.remove('hidden');
+        }
+
+		function recalcPendingGateOutModal(index) {
+            const target = (yardDb.containers || [])[index];
+            if (!target) return;
+            const gateInTime = target.date ? new Date(target.date).getTime() : NaN;
+            const outDtVal = document.getElementById('editPgDate')?.value;
+            const rate = parseFloat(document.getElementById('editPgRate')?.value) || 0;
+            const vanOut = parseFloat(document.getElementById('editPgVanOut')?.value) || 0;
+            const days = (!isNaN(gateInTime) && outDtVal)
+                ? Math.max(1, Math.ceil((new Date(outDtVal).getTime() - gateInTime) / (1000 * 60 * 60 * 24)))
+                : 1;
+            const vanInAmt = parseFloat(target.vanInAmount) || 0;
+            const unpaidVanIn = String(target.vanInStats || '').toUpperCase() === 'UNPAID' ? vanInAmt : 0;
+            const total = days * rate + vanOut + unpaidVanIn;
+
+            const daysEl = document.getElementById('editPgDays');
+            const totalEl = document.getElementById('editPgTotal');
+            if (daysEl) daysEl.value = days;
+            if (totalEl) totalEl.value = total.toFixed(2);
+        }
+
+		async function savePendingGateOutEdit(e) {
+            e.preventDefault();
+            if (!requireAdminExecution("save edits to a dispatcher's Pending Gate-Out submission")) return;
+            const idx = currentEditingPendingGateOutIndex;
+            const target = (yardDb.containers || [])[idx];
+            if (!target) return;
+
+            const newStatus = document.getElementById('editPgStatus').value;
+            const updatedSubmission = {
+                ...(target.pendingGateOut || {}),
+                customer: document.getElementById('editPgCustomer').value.trim(),
+                plate: document.getElementById('editPgPlate').value.trim().toUpperCase(),
+                driver: document.getElementById('editPgDriver').value.trim(),
+                gateOutEquipment: document.getElementById('editPgEquipment').value.trim(),
+                eirRef: document.getElementById('editPgEir').value.trim(),
+                storageFeeType: document.getElementById('editPgFeeType').value,
+                storageRate: parseFloat(document.getElementById('editPgRate').value) || 0,
+                vanOutAmount: parseFloat(document.getElementById('editPgVanOut').value) || 0,
+                gateOutDate: document.getElementById('editPgDate').value,
+                etaPulloutDate: document.getElementById('editPgEta').value,
+                gateOutToD: document.getElementById('editPgTod').value,
+                storageDays: parseInt(document.getElementById('editPgDays').value, 10) || 1,
+                totalAmount: parseFloat(document.getElementById('editPgTotal').value) || 0,
+                remarks: document.getElementById('editPgRemarks').value.trim(),
+                editedByAdmin: currentUserEmail || 'admin',
+                editedAt: new Date().toISOString()
+            };
+
+            target.plate = updatedSubmission.plate;
+            target.driver = updatedSubmission.driver;
+            target.releaseCustomer = updatedSubmission.customer;
+            target.gateOutEquipment = updatedSubmission.gateOutEquipment;
+            target.storageFeeType = updatedSubmission.storageFeeType;
+            target.storageRate = updatedSubmission.storageRate;
+            target.vanOutAmount = updatedSubmission.vanOutAmount;
+            target.gateOutDate = updatedSubmission.gateOutDate;
+            target.etaPulloutDate = updatedSubmission.etaPulloutDate;
+            target.gateOutToD = updatedSubmission.gateOutToD;
+            target.storageDays = updatedSubmission.storageDays;
+            target.totalBilledAmount = updatedSubmission.totalAmount;
+            target.status = newStatus;
+
+            if (newStatus === 'Pending Gate-Out') {
+                target.pendingGateOut = updatedSubmission;
+            } else {
                 delete target.pendingGateOut;
             }
-            target.status = normalized;
 
+            currentEditingPendingGateOutIndex = null;
+            closeSubModule();
             refreshYard();
             refreshYardDashboard();
             if (typeof renderYardReports === 'function') renderYardReports();
@@ -12320,7 +12490,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             await syncYardContainerToSupabase(target);
             await saveCloudData();
-            showSkymoverNotice(`Updated Container ${target.number} status to "${normalized}".`, 'success');
+            showSkymoverNotice(`Updated dispatcher Gate-Out submission for Container ${target.number}.`, 'success');
         }
 		
         function openMergedContainerDetailsModal(index) {
