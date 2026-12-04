@@ -12311,8 +12311,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const computedDays = (!isNaN(gateInTime) && defaultOutDt)
                 ? Math.max(1, Math.ceil((new Date(defaultOutDt).getTime() - gateInTime) / (1000 * 60 * 60 * 24)))
                 : (pending.storageDays ?? target.storageDays ?? 1);
-            const vanInAmt = parseFloat(target.vanInAmount) || 0;
-            const unpaidVanIn = String(target.vanInStats || '').toUpperCase() === 'UNPAID' ? vanInAmt : 0;
+			const vanInAmt = parseFloat(target.vanInAmount) || 0;
+            const defaultVanInStats = target.vanInStats || 'PAID';
+            const isZeroPaidVanIn = vanInAmt === 0 && String(defaultVanInStats).toUpperCase() === 'PAID';
+            const unpaidVanIn = String(defaultVanInStats).toUpperCase() === 'UNPAID' ? vanInAmt : 0;
             const computedTotal = (computedDays * Number(defaultRate) + Number(defaultVanOut) + unpaidVanIn).toFixed(2);
 
             content.innerHTML = `
@@ -12323,6 +12325,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     </div>
                 </div>
                 <form id="editPendingGateOutForm" onsubmit="savePendingGateOutEdit(event)" class="bg-white text-slate-900 rounded-2xl p-5 space-y-4 text-xs font-medium">
+                    ${isZeroPaidVanIn ? `
+                    <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-xl p-3 flex items-start gap-2">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5"></i>
+                        <span><strong>Van-In Flagged:</strong> Van In Amount is currently <strong>₱0.00</strong> but tagged as <strong>PAID</strong>. You can update the Van In Amount and Payment Status below.</span>
+                    </div>
+                    ` : ''}
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <label class="font-bold text-slate-800 block mb-1">Release To / Customer *</label>
@@ -12369,6 +12377,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <div>
                             <label class="font-bold text-slate-800 block mb-1">Storage Rate / Day (₱)</label>
                             <input type="number" step="any" id="editPgRate" oninput="recalcPendingGateOutModal(${Number(index)})" value="${escapeAttr(defaultRate)}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+						<div>
+                            <label class="font-bold text-slate-800 block mb-1">Van In Amount (₱)</label>
+                            <input type="number" step="any" id="editPgVanIn" oninput="recalcPendingGateOutModal(${Number(index)})" value="${escapeAttr(vanInAmt)}" class="p-2 border rounded-lg w-full bg-white font-mono text-slate-900">
+                        </div>
+                        <div>
+                            <label class="font-bold text-slate-800 block mb-1">Van In Payment Status</label>
+                            <select id="editPgVanInStats" onchange="recalcPendingGateOutModal(${Number(index)})" class="p-2 border rounded-lg w-full bg-white text-slate-900 font-semibold">
+                                ${['PAID', 'UNPAID', 'PENDING_REVIEW'].map(vs =>
+                                    `<option value="${vs}" ${String(defaultVanInStats).toUpperCase() === vs ? 'selected' : ''}>${vs.replace('_', ' ')}</option>`
+                                ).join('')}
+                            </select>
                         </div>
                         <div>
                             <label class="font-bold text-slate-800 block mb-1">Van Out Amount (₱)</label>
@@ -12423,8 +12443,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const days = (!isNaN(gateInTime) && outDtVal)
                 ? Math.max(1, Math.ceil((new Date(outDtVal).getTime() - gateInTime) / (1000 * 60 * 60 * 24)))
                 : 1;
-            const vanInAmt = parseFloat(target.vanInAmount) || 0;
-            const unpaidVanIn = String(target.vanInStats || '').toUpperCase() === 'UNPAID' ? vanInAmt : 0;
+			const vanInAmt = parseFloat(document.getElementById('editPgVanIn')?.value ?? target.vanInAmount) || 0;
+            const vanInStatsVal = String(document.getElementById('editPgVanInStats')?.value ?? target.vanInStats ?? '').toUpperCase();
+            const unpaidVanIn = vanInStatsVal === 'UNPAID' ? vanInAmt : 0;
             const total = days * rate + vanOut + unpaidVanIn;
 
             const daysEl = document.getElementById('editPgDays');
@@ -12461,30 +12482,327 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 editedAt: new Date().toISOString()
             };
 
+			const updatedVanInAmt = parseFloat(document.getElementById('editPgVanIn')?.value) || 0;
+            const updatedVanInStats = document.getElementById('editPgVanInStats')?.value || 'PAID';
+
+            target.vanInAmount = updatedVanInAmt;
+            target.vanInStats = updatedVanInStats;
+            updatedSubmission.vanInAmount = updatedVanInAmt;
+            updatedSubmission.vanInStats = updatedVanInStats;
+
+			const cleanContainerNo = String(target.number || '').trim().toUpperCase();
+            if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+            const matchedGateInMove = yardDb.movements.find(
+                m => String(m.kind || '').trim().toUpperCase() === 'GATE-IN' &&
+                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
+            );
+            if (matchedGateInMove) {
+                matchedGateInMove.vanInAmount = updatedVanInAmt;
+                matchedGateInMove.vanInStats = updatedVanInStats;
+                matchedGateInMove.amount = updatedVanInAmt;
+                matchedGateInMove.totalAmount = updatedVanInAmt;
+                if (supabaseClient) {
+                    try {
+                        let movQuery = supabaseClient.from('yard_movements').update({
+                            van_in_amount: updatedVanInAmt,
+                            van_in_status: updatedVanInStats,
+                            amount: updatedVanInAmt,
+                            total_amount: updatedVanInAmt,
+                            updated_at: new Date().toISOString()
+                        });
+                        if (matchedGateInMove.id) {
+                            movQuery = movQuery.eq('id', matchedGateInMove.id);
+                        } else {
+                            movQuery = movQuery
+                                .eq('container_number', cleanContainerNo)
+                                .eq('movement_kind', 'GATE-IN');
+                        }
+                        await movQuery;
+                    } catch (err) {
+                        console.warn('GATE-IN yard_movements sync notice:', err.message || err);
+                    }
+                }
+            } else {
+                const newGateInMove = {
+                    date: target.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
+                    etaDate: target.etaDate || '',
+                    gateInToD: target.gateInToD || 'MORNING',
+                    kind: 'GATE-IN',
+                    container: cleanContainerNo,
+                    size: target.size || '',
+                    type: target.type || 'Dry',
+                    line: target.line || '',
+                    truckingName: target.truckingName || '',
+                    plate: target.plate || '',
+                    driver: target.driver || '',
+                    equipment: target.equipment || '',
+                    eir: target.eir || '',
+                    condition: target.condition || 'Good',
+                    status: target.status || 'Pending Gate-Out',
+                    block: target.block || 'A',
+                    bay: target.bay || 'BAY-1',
+                    row: target.row || 'GROUND',
+                    tier: target.tier || '1',
+                    vanInAmount: updatedVanInAmt,
+                    vanInStats: updatedVanInStats,
+                    remarks: target.remarks || '',
+                    amount: updatedVanInAmt,
+                    totalAmount: updatedVanInAmt,
+                    photos: Array.isArray(target.photos) ? [...target.photos] : []
+                };
+                yardDb.movements.unshift(newGateInMove);
+                await insertYardMovementToSupabase(newGateInMove);
+            }
+
+            if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+            const matchedGateInRevIdx = yardDb.revenues.findIndex(
+                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
+                     String(r.source || '').toLowerCase().includes('gate-in')
+            );
+            const isVanInPaidWithAmount = updatedVanInAmt > 0 && String(updatedVanInStats).toUpperCase() === 'PAID';
+            if (isVanInPaidWithAmount) {
+                if (matchedGateInRevIdx >= 0) {
+                    const existingRev = yardDb.revenues[matchedGateInRevIdx];
+                    existingRev.amount = updatedVanInAmt;
+                    existingRev.eir = target.eir || existingRev.eir || '—';
+                    if (supabaseClient && existingRev.id) {
+                        try {
+                            await supabaseClient.from('yard_revenues').update({
+                                amount: updatedVanInAmt,
+                                eir_ref: existingRev.eir,
+                                updated_at: new Date().toISOString()
+                            }).eq('id', existingRev.id);
+                        } catch (err) {
+                            console.warn('GATE-IN yard_revenues update notice:', err.message || err);
+                        }
+                    }
+                } else {
+                    const newGateInRev = {
+                        date: target.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
+                        source: 'Gate-In Van In Fee',
+                        container: cleanContainerNo,
+                        eir: target.eir || '—',
+                        amount: updatedVanInAmt
+                    };
+                    yardDb.revenues.unshift(newGateInRev);
+                    await insertYardRevenueToSupabase(newGateInRev);
+                }
+            } else if (matchedGateInRevIdx >= 0) {
+                const existingRev = yardDb.revenues[matchedGateInRevIdx];
+                if (supabaseClient) {
+                    try {
+                        let revDel = supabaseClient.from('yard_revenues').delete();
+                        if (existingRev.id) {
+                            revDel = revDel.eq('id', existingRev.id);
+                        } else {
+                            revDel = revDel
+                                .eq('container_number', cleanContainerNo)
+                                .ilike('source_type', '%gate-in%');
+                        }
+                        await revDel;
+                    } catch (err) {
+                        console.warn('GATE-IN yard_revenues cleanup notice:', err.message || err);
+                    }
+                }
+                yardDb.revenues.splice(matchedGateInRevIdx, 1);
+            }
+			
+			if (updatedSubmission.remarks) {
+                target.remarks = target.remarks
+                    ? (target.remarks.includes(updatedSubmission.remarks)
+                        ? target.remarks
+                        : `${target.remarks} | Gate-Out: ${updatedSubmission.remarks}`)
+                    : updatedSubmission.remarks;
+            }
+
+            const matchedGateOutMove = yardDb.movements.find(
+                m => String(m.kind || '').trim().toUpperCase() === 'GATE-OUT' &&
+                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
+            );
+            if (matchedGateOutMove) {
+                matchedGateOutMove.customer = updatedSubmission.customer;
+                matchedGateOutMove.plate = updatedSubmission.plate;
+                matchedGateOutMove.driver = updatedSubmission.driver;
+                matchedGateOutMove.eir = updatedSubmission.eirRef;
+                matchedGateOutMove.equipment = updatedSubmission.gateOutEquipment;
+                matchedGateOutMove.storageFeeType = updatedSubmission.storageFeeType;
+                matchedGateOutMove.storageRate = updatedSubmission.storageRate;
+                matchedGateOutMove.storageDays = updatedSubmission.storageDays;
+                matchedGateOutMove.vanInAmount = updatedVanInAmt;
+                matchedGateOutMove.vanInStats = updatedVanInStats;
+                matchedGateOutMove.vanOutAmount = updatedSubmission.vanOutAmount;
+                matchedGateOutMove.amount = updatedSubmission.totalAmount;
+                matchedGateOutMove.totalAmount = updatedSubmission.totalAmount;
+                matchedGateOutMove.date = updatedSubmission.gateOutDate;
+                matchedGateOutMove.etaPulloutDate = updatedSubmission.etaPulloutDate;
+                matchedGateOutMove.gateOutToD = updatedSubmission.gateOutToD;
+                if (updatedSubmission.remarks) {
+                    matchedGateOutMove.remarks = updatedSubmission.remarks;
+                }
+
+                if (supabaseClient) {
+                    try {
+                        const outMoveUpdatePayload = {
+                            customer: updatedSubmission.customer || null,
+                            truck_plate: updatedSubmission.plate || null,
+                            driver_name: updatedSubmission.driver || null,
+                            eir_ref: updatedSubmission.eirRef || null,
+                            equipment: updatedSubmission.gateOutEquipment || null,
+                            storage_fee_type: updatedSubmission.storageFeeType || null,
+                            storage_rate: updatedSubmission.storageRate,
+                            storage_days: updatedSubmission.storageDays,
+                            van_in_amount: updatedVanInAmt,
+                            van_in_status: updatedVanInStats,
+                            van_out_amount: updatedSubmission.vanOutAmount,
+                            amount: updatedSubmission.totalAmount,
+                            total_amount: updatedSubmission.totalAmount,
+                            movement_date: updatedSubmission.gateOutDate ? new Date(updatedSubmission.gateOutDate).toISOString() : null,
+                            eta_pullout_date: updatedSubmission.etaPulloutDate ? new Date(updatedSubmission.etaPulloutDate).toISOString() : null,
+                            time_of_day: updatedSubmission.gateOutToD || null,
+                            updated_at: new Date().toISOString()
+                        };
+                        if (updatedSubmission.remarks) {
+                            outMoveUpdatePayload.remarks = updatedSubmission.remarks;
+                        }
+
+                        let outMovQuery = supabaseClient.from('yard_movements').update(outMoveUpdatePayload);
+                        if (matchedGateOutMove.id) {
+                            outMovQuery = outMovQuery.eq('id', matchedGateOutMove.id);
+                        } else {
+                            outMovQuery = outMovQuery
+                                .eq('container_number', cleanContainerNo)
+                                .eq('movement_kind', 'GATE-OUT');
+                        }
+                        await outMovQuery;
+                    } catch (err) {
+                        console.warn('GATE-OUT yard_movements sync notice:', err.message || err);
+                    }
+                }
+            }
+
+			const matchedGateOutRevIdx = yardDb.revenues.findIndex(
+                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
+                     String(r.source || '').toLowerCase().includes('gate-out')
+            );
+            if (updatedSubmission.totalAmount > 0) {
+                if (matchedGateOutRevIdx >= 0) {
+                    const existingOutRev = yardDb.revenues[matchedGateOutRevIdx];
+                    existingOutRev.amount = updatedSubmission.totalAmount;
+                    existingOutRev.eir = updatedSubmission.eirRef || existingOutRev.eir || '—';
+                    if (updatedSubmission.gateOutDate) {
+                        existingOutRev.date = updatedSubmission.gateOutDate;
+                    }
+                    if (supabaseClient && existingOutRev.id) {
+                        try {
+                            await supabaseClient.from('yard_revenues').update({
+                                amount: updatedSubmission.totalAmount,
+                                eir_ref: existingOutRev.eir,
+                                transaction_date: existingOutRev.date ? new Date(existingOutRev.date).toISOString() : new Date().toISOString(),
+                                updated_at: new Date().toISOString()
+                            }).eq('id', existingOutRev.id);
+                        } catch (err) {
+                            console.warn('GATE-OUT yard_revenues update notice:', err.message || err);
+                        }
+                    }
+                } else {
+                    const newGateOutRev = {
+                        date: updatedSubmission.gateOutDate || formatIsoToLocalDateTimeInput(new Date().toISOString()),
+                        source: 'Gate-Out & Storage Fee',
+                        container: cleanContainerNo,
+                        eir: updatedSubmission.eirRef || '—',
+                        amount: updatedSubmission.totalAmount
+                    };
+                    yardDb.revenues.unshift(newGateOutRev);
+                    await insertYardRevenueToSupabase(newGateOutRev);
+                }
+            } else if (matchedGateOutRevIdx >= 0) {
+                const existingOutRev = yardDb.revenues[matchedGateOutRevIdx];
+                if (supabaseClient) {
+                    try {
+                        let outRevDel = supabaseClient.from('yard_revenues').delete();
+                        if (existingOutRev.id) {
+                            outRevDel = outRevDel.eq('id', existingOutRev.id);
+                        } else {
+                            outRevDel = outRevDel
+                                .eq('container_number', cleanContainerNo)
+                                .ilike('source_type', '%gate-out%');
+                        }
+                        await outRevDel;
+                    } catch (err) {
+                        console.warn('GATE-OUT yard_revenues cleanup notice:', err.message || err);
+                    }
+                }
+                yardDb.revenues.splice(matchedGateOutRevIdx, 1);
+            }
+			
+			const resolvedGateOutDate = updatedSubmission.gateOutDate || (newStatus === 'Released' ? formatIsoToLocalDateTimeInput(new Date()) : '');
+            updatedSubmission.gateOutDate = resolvedGateOutDate;
+
             target.plate = updatedSubmission.plate;
             target.driver = updatedSubmission.driver;
             target.releaseCustomer = updatedSubmission.customer;
             target.gateOutEquipment = updatedSubmission.gateOutEquipment;
+            target.equipment = updatedSubmission.gateOutEquipment || target.equipment || '';
             target.storageFeeType = updatedSubmission.storageFeeType;
             target.storageRate = updatedSubmission.storageRate;
             target.vanOutAmount = updatedSubmission.vanOutAmount;
-            target.gateOutDate = updatedSubmission.gateOutDate;
+            target.gateOutDate = resolvedGateOutDate;
             target.etaPulloutDate = updatedSubmission.etaPulloutDate;
             target.gateOutToD = updatedSubmission.gateOutToD;
             target.storageDays = updatedSubmission.storageDays;
             target.totalBilledAmount = updatedSubmission.totalAmount;
             target.status = newStatus;
 
-            if (newStatus === 'Pending Gate-Out') {
+			if (newStatus === 'Pending Gate-Out') {
                 target.pendingGateOut = updatedSubmission;
             } else {
                 delete target.pendingGateOut;
+                if (newStatus === 'Released') {
+                    delete target.rejectedGateOut;
+					const activeGateInMs = target.date ? new Date(target.date).getTime() : NaN;
+                    const hasExistingGateOutMove = yardDb.movements.some(m => {
+                        if (String(m.kind || '').trim().toUpperCase() !== 'GATE-OUT') return false;
+                        if (String(m.container || '').trim().toUpperCase() !== cleanContainerNo) return false;
+                        const moveMs = m.date ? new Date(m.date).getTime() : NaN;
+                        if (!isNaN(activeGateInMs) && !isNaN(moveMs)) {
+                            return moveMs >= activeGateInMs;
+                        }
+                        return true;
+                    });
+                    if (!hasExistingGateOutMove) {
+                        const createdOutMove = {
+                            date: resolvedGateOutDate,
+                            etaPulloutDate: updatedSubmission.etaPulloutDate || '',
+                            gateOutToD: updatedSubmission.gateOutToD || 'MORNING',
+                            kind: 'GATE-OUT',
+                            container: cleanContainerNo,
+                            customer: updatedSubmission.customer || '',
+                            plate: updatedSubmission.plate || target.plate || '',
+                            driver: updatedSubmission.driver || target.driver || '',
+                            eir: updatedSubmission.eirRef || '',
+                            storageFeeType: updatedSubmission.storageFeeType || 'Dry Van',
+                            equipment: updatedSubmission.gateOutEquipment || target.equipment || '',
+                            storageRate: updatedSubmission.storageRate || 0,
+                            storageDays: updatedSubmission.storageDays || 1,
+                            vanInAmount: updatedVanInAmt,
+                            vanInStats: updatedVanInStats,
+                            vanOutAmount: updatedSubmission.vanOutAmount || 0,
+                            amount: updatedSubmission.totalAmount || 0,
+                            totalAmount: updatedSubmission.totalAmount || 0,
+                            remarks: updatedSubmission.remarks || '',
+                            photos: Array.isArray(target.releasePhotos) ? [...target.releasePhotos] : []
+                        };
+                        yardDb.movements.unshift(createdOutMove);
+                        await insertYardMovementToSupabase(createdOutMove);
+                    }
+                }
             }
-
-            currentEditingPendingGateOutIndex = null;
+			
+			currentEditingPendingGateOutIndex = null;
             closeSubModule();
             refreshYard();
             refreshYardDashboard();
+            if (typeof renderYardRevenue === 'function') renderYardRevenue();
             if (typeof renderYardReports === 'function') renderYardReports();
             populateYardOutContainerDropdown();
 
