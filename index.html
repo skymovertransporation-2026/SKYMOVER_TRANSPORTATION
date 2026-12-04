@@ -2622,20 +2622,63 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    }
 		}
 
+		function pruneArrayForQuota(arr, keepNewest = true) {
+            if (!Array.isArray(arr) || arr.length <= 25) return [];
+            const half = Math.max(10, Math.floor(arr.length / 2));
+            return keepNewest ? arr.slice(0, half) : arr.slice(-half);
+        }
+
+        function buildCompactLocalCache(dataObj) {
+            const stripped = stripLargeBase64ForCache(dataObj);
+            if (!stripped || typeof stripped !== 'object') return stripped;
+
+            // Keep full records in memory & Supabase, while trimming heavy arrays/photo metadata in localStorage if needed
+            if (Array.isArray(stripped.movements)) {
+                stripped.movements = stripped.movements.map(m => ({ ...m, photos: [] }));
+            }
+            if (Array.isArray(stripped.containers)) {
+                stripped.containers = stripped.containers.map(c => ({ ...c, photos: [], releasePhotos: [] }));
+            }
+            return stripped;
+        }
+
         function safeLocalStorageSet(key, dataObj) {
             try {
                 localStorage.setItem(key, JSON.stringify(dataObj));
                 return true;
             } catch (err) {
                 console.warn(`localStorage quota notice for ${key}. Optimizing local cache without losing records...`, err);
-                try {
-                    const compactCopy = stripLargeBase64ForCache(dataObj);
-                    localStorage.setItem(key, JSON.stringify(compactCopy));
-                    return true;
-                } catch (err2) {
-                    console.warn(`localStorage still full for ${key}; continuing with in-memory & Supabase Cloud persistence.`, err2);
-                    return false;
+
+                const candidates = [
+                    () => buildCompactLocalCache(dataObj),
+                    () => {
+                        const pruned = buildCompactLocalCache(dataObj);
+                        if (pruned && typeof pruned === 'object') {
+                            if (Array.isArray(pruned.movements)) pruned.movements = pruneArrayForQuota(pruned.movements, true);
+                            if (Array.isArray(pruned.revenues)) pruned.revenues = pruneArrayForQuota(pruned.revenues, true);
+                            if (Array.isArray(pruned.expenses)) pruned.expenses = pruneArrayForQuota(pruned.expenses, true);
+                        }
+                        return pruned;
+                    },
+                    () => ({ _trimmedForQuota: true, savedAt: new Date().toISOString() })
+                ];
+
+                for (const makeCandidate of candidates) {
+                    try {
+                        const payload = makeCandidate();
+                        localStorage.setItem(key, JSON.stringify(payload));
+                        return true;
+                    } catch (err2) {
+                        // Continue to next fallback level
+                    }
                 }
+
+                try {
+                    localStorage.removeItem(key);
+                } catch (_) {}
+
+                console.warn(`localStorage still full for ${key}; continuing with in-memory & Supabase Cloud persistence.`);
+                return false;
             }
         }
 
