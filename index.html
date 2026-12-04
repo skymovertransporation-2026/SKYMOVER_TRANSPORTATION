@@ -905,7 +905,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             <div class="gate-out-admin-only"><label class="font-bold text-slate-800 mb-1 block">Gate-In Date & Time (Read-only)</label><input type="text" id="calcGateInDisplay" readonly class="p-2 border rounded-lg w-full bg-slate-100 font-mono text-slate-900 font-bold"></div>
                             <div class="gate-out-admin-only"><label class="font-bold text-slate-800 mb-1 block">Gate-Out Date & Time *</label><input name="date" id="calcGateOutDate" type="datetime-local" required class="p-2 border rounded-lg w-full bg-white text-slate-900" onchange="recalculateTotals()"></div>
                             <div class="md:col-span-2"><label class="font-bold text-slate-800 mb-1 block">(ETA) Estimated Time Pull-out Date & Time *</label><input name="etaPulloutDate" id="gateOutETADateInput" type="datetime-local" required class="p-2 border rounded-lg w-full bg-white text-slate-900"></div>
-                            <div><label class="font-bold text-slate-800 mb-1 block">Gate-Out Time of Day *</label><select name="gateOutToD" id="gateOutToD" required class="p-2 border rounded-lg w-full bg-white text-slate-900"><option value="">Select gate-out time of day</option><option>MORNING</option><option>AFTERNOON</option><option>EVENING</option></select></div>
+                            <div><label class="font-bold text-slate-800 mb-1 block">Gate-Out Time of Day</label><select name="gateOutToD" id="gateOutToD" required class="p-2 border rounded-lg w-full bg-white text-slate-900"><option value="">Select gate-out time of day</option><option>MORNING</option><option>AFTERNOON</option><option>EVENING</option></select></div>
 
                             <div class="gate-out-admin-only bg-amber-50 p-4 rounded-xl border border-amber-200 flex flex-col justify-center">
                                 <span class="font-bold text-amber-900 text-xs">Storage Days:</span>
@@ -1057,9 +1057,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             <div><label class="font-bold text-slate-800 mb-1 block">Amount (₱) *</label><input type="number" step="any" name="amount" required class="p-2 border rounded-lg w-full bg-white text-slate-900" placeholder="0.00"></div>
                             <div><label class="font-bold text-slate-800 mb-1 block">Date *</label><input type="datetime-local" name="date" id="expenseDateInput" required class="p-2 border rounded-lg w-full bg-white text-slate-900"></div>
                         </div>
-						<div class="flex gap-2">
+                        <div class="flex gap-2">
                             <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg font-bold">Record Expense</button>
-                            <button type="button" onclick="clearYardExpenseForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Reset Form</button>
+                            <button type="button" onclick="clearYardExpenseForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Clear Form</button>
                         </div>
                     </form>
                 </div>
@@ -1117,7 +1117,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             <div id="yardBackup" class="yard-tab hidden space-y-6">
                 <div class="panel bg-white text-slate-900 p-6 rounded-2xl shadow border">
                     <h3 class="font-bold text-base text-slate-900 mb-2"><i class="fa-solid fa-cloud text-sky-600 mr-2"></i> Cloud Database & Storage Bucket Status (Active)</h3>
-                    <p class="text-xs text-slate-600 mb-4">Connected securely to your remote cloud database and storage bucket (<code>skymover-attachments</code>).</p>
+                    <p class="text-xs text-slate-600 mb-4">Connected securely to your remote cloud database and storage bucket (`skymover-attachments`).</p>
                     <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs font-mono text-slate-700">
                         <div class="mt-1"><strong>Status:</strong> <span class="text-emerald-700 font-bold">● Active Real-Time Websocket Synced & Storage Bucket Ready</span></div>
                     </div>
@@ -1162,7 +1162,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             </h3>
                             <p class="text-xs text-slate-600 mt-1">Edit and save Operating Hours, Container Parking Facility Rates, and Mandatory Waiver &amp; Terms of Safekeeping. Changes sync live to the Client Self-Service Portal.</p>
                         </div>
-                        <span id="yardSettingsLastUpdated" class="text-[11px] font-mono text-slate-500">Synced with Database <code>yard_settings</code></span>
+                        <span id="yardSettingsLastUpdated" class="text-[11px] font-mono text-slate-500">Synced with Database `yard_settings`</span>
                     </div>
 
                     <form id="yardPortalSettingsForm" onsubmit="saveYardSettingsToSupabase(event)" class="space-y-5 text-xs">
@@ -1565,11 +1565,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
         let currentUserEmail = '';
         let currentUserRole = 'guest';
         let currentBackendModuleType = '';
-		let currentEditingRecordIndex = null;
+        let currentEditingRecordIndex = null;
         let currentEditingDriverIndex = null;
         let currentEditingYardExpenseIndex = null;
         let currentEditingYardContainerIndex = null;
         let currentEditingYardRevenueIndex = null;
+        let currentEditingHubIndex = null;
         let currentEditingReportTemplateIndex = null;
         let currentExtractionFilter = 'ALL';
 		let currentExtractionEquipmentFilter = '';
@@ -1580,6 +1581,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
         const CLIENT_QR_NOTIFY_EMAIL_KEY = 'skymover_client_qr_notify_email';
         const DEFAULT_CLIENT_NOTIFY_EMAIL = 'admin@skymover.com';
         const YARD_SETTINGS_CACHE_KEY = 'skymover_yard_portal_settings_v1';
+        let clientQrCodeInstance = null;
 
         const DEFAULT_YARD_PORTAL_SETTINGS = {
             operating_hours: `Monday – Saturday
@@ -1798,8 +1800,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             switchView('landing');
         }
 
-		function applyClientQrModeUI() {
-            isClientQrMode = detectClientQrMode();
+        function applyClientQrModeUI() {
             if (!isClientQrMode) return;
 
 			resetGateInEditState();
@@ -2072,9 +2073,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 						${!isReleased ? `
                         <div class="flex justify-end pt-2 border-t border-slate-800">
-							<button
+                            <button
                                 type="button"
-                                data-container="${escapeAttr(record.number)}"
+                                data-container="${escapeHtml(record.number)}"
                                 onclick="useSearchedContainerForGateOut(this.dataset.container, window.lastClientQrSearchRecord)"
                                 class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow transition inline-flex items-center gap-1.5"
                             >
@@ -2184,9 +2185,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (previewBtn) previewBtn.href = clientUrl;
             if (emailInput) emailInput.value = getAssignedNotificationEmail();
 
-			qrContainer.innerHTML = '';
+            qrContainer.innerHTML = '';
             if (typeof QRCode !== 'undefined') {
-                window.clientQrCodeInstance = new QRCode(qrContainer, {
+                clientQrCodeInstance = new QRCode(qrContainer, {
                     text: clientUrl,
                     width: 210,
                     height: 210,
@@ -2724,7 +2725,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const isGateInOrOutAction = lowerAction.includes('gate-in') || lowerAction.includes('gate-out');
             const allowedRoles = isGateInOrOutAction
                 ? ['admin', 'dispatcher']
-                : ['admin', 'yard_manager'];
+                : ['admin', 'dispatcher', 'yard_manager'];
 
             if (!allowedRoles.includes(currentUserRole)) {
                 alert(`⛔ RBAC Access Denied: Your role (${currentUserRole.replace('_', ' ')}) does not have permission to ${actionLabel}.`);
@@ -3622,7 +3623,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		async function handleSupabaseSignIn(email, password) {
+        async function handleSupabaseSignIn(email, password, rememberMe) {
             if(!supabaseClient) {
                 alert('Database client not initialized.');
                 return;
@@ -3754,22 +3755,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const totalNum = typeof parsePesoNumber === 'function' ? parsePesoNumber(e.total) : String(e.total || '');
                 return `exp:${trip}_${fuelNum}_${tollsNum}_${maintNum}_${totalNum}`;
             });
-			db.maintenanceLogs = deduplicateArrayByKey(db.maintenanceLogs, m => m.id ? `id:${m.id}` : `maint:${(m.unit || '').trim().toUpperCase()}_${(m.issue || '').trim().toLowerCase()}_${(m.date || '').trim().slice(0, 10)}`);
-            db.smsLogs = deduplicateArrayByKey(db.smsLogs, s => s.id ? `id:${s.id}` : `sms:${(s.unit || '').trim().toUpperCase()}_${(s.message || '').trim()}_${(s.timestamp || s.time || '').trim().slice(0, 19)}`);
-            db.geofenceAlerts = deduplicateArrayByKey(db.geofenceAlerts, a => a.id ? `id:${a.id}` : `geo:${(a.message || '').trim()}_${(a.timestamp || a.time || '').trim().slice(0, 19)}`);
             db.hubLocations = deduplicateArrayByKey(db.hubLocations, h => `name:${(h.name || '').trim().toLowerCase()}`);
             db.systemUsers = deduplicateArrayByKey(db.systemUsers, u => `email:${(u.email || '').trim().toLowerCase()}`);
             db.transshipments = deduplicateArrayByKey(db.transshipments, t => `id:${(t.id || '').trim().toUpperCase()}`);
 
-			// Deduplicate active containers by ID or Container Number (prevents timezone-shifted duplicates)
+            // Deduplicate active containers by ID or Container Number (prevents timezone-shifted duplicates)
 			yardDb.containers = deduplicateArrayByKey(yardDb.containers, c => {
                 const num = (c.number || '').trim().toUpperCase();
                 if (c.status !== 'Released') return `active_cnt:${num}`;
-                if (c.id) return `id:${c.id}`;
-                const inDate = formatIsoToLocalDateTimeInput(c.date);
                 const relDate = formatIsoToLocalDateTimeInput(c.gateOutDate || c.date);
-                const eirKey = (c.eir || '').trim().toUpperCase();
-                return `rel_cnt:${num}_${inDate}_${relDate}_${eirKey}`;
+                return c.id ? `id:${c.id}` : `rel_cnt:${num}_${relDate}`;
             });
 			yardDb.movements = deduplicateArrayByKey(yardDb.movements, m => m.id ? `id:${m.id}` : `mov:${(m.kind || '').toUpperCase()}_${(m.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(m.date)}`);
             yardDb.revenues = deduplicateArrayByKey(yardDb.revenues, r => r.id ? `id:${r.id}` : `rev:${(r.source || '').trim()}_${(r.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(r.date)}_${Number(r.amount || 0)}`);
@@ -3957,16 +3952,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }, 200);
                 });
 
-				// 1. Unified Enterprise DB Listener
+                // 1. Unified Enterprise DB Listener
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'skymover_enterprise_db' }, payload => {
-                    if (isSavingCloudData || activeCloudSavePromise || (Date.now() - lastLocalSaveTimestamp < 3000)) {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500)) {
                         return;
                     }
                     if (payload && payload.new && payload.new.payload) {
-                        const remoteUpdatedMs = payload.new.updated_at ? new Date(payload.new.updated_at).getTime() : NaN;
-                        if (!Number.isNaN(remoteUpdatedMs) && remoteUpdatedMs < lastLocalSaveTimestamp) {
-                            return;
-                        }
                         const cb = payload.new.payload.managementBackend || {};
                         const cy = payload.new.payload.emptyYard || {};
                         db = {
@@ -3975,14 +3966,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             hubLocations: cb.hubLocations || db.hubLocations || [],
                             reportTemplates: cb.reportTemplates || db.reportTemplates || []
                         };
-                        yardDb = {
-                            ...yardDb,
-                            ...cy,
-                            containers: Array.isArray(cy.containers) ? cy.containers : (yardDb.containers || []),
-                            movements: Array.isArray(cy.movements) ? cy.movements : (yardDb.movements || []),
-                            revenues: Array.isArray(cy.revenues) ? cy.revenues : (yardDb.revenues || []),
-                            expenses: Array.isArray(cy.expenses) ? cy.expenses : (yardDb.expenses || [])
-                        };
+                        yardDb = { ...yardDb, ...cy };
                         deduplicateAllCollections();
                         saveDB();
                         safeLocalStorageSet(YARD_KEY, yardDb);
@@ -4000,9 +3984,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 });
 
-				// 2. Live GPS & Dispatch Listener
+                // 2. Live GPS & Dispatch Listener
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'dispatch_logs' }, payload => {
-                    if (isSavingCloudData || activeCloudSavePromise || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
                     if (!db.dispatchLogs) db.dispatchLogs = [];
 
                     if (payload.eventType === 'INSERT' && payload.new) {
@@ -4056,9 +4039,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 });
 
-				// 3. Live LogiTRACK & Driver Geofence Alerts Stream
+                // 3. Live LogiTRACK & Driver Geofence Alerts Stream
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_alerts' }, payload => {
-                    if (isSavingCloudData || activeCloudSavePromise || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
                     if (!db.geofenceAlerts) db.geofenceAlerts = [];
 
                     if (payload.eventType === 'INSERT' && payload.new) {
@@ -4101,9 +4083,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     renderDriverGeofenceAlerts();
                 });
 
-				// 4. Live Driver SMS Dispatch Inbox Listener
+                // 4. Live Driver SMS Dispatch Inbox Listener
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'sms_logs' }, payload => {
-                    if (isSavingCloudData || activeCloudSavePromise || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
                     if (!db.smsLogs) db.smsLogs = [];
 
                     if (payload.eventType === 'INSERT' && payload.new) {
@@ -4132,32 +4113,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 });
 
 				let yardRealtimeDebounceTimer = null;
-                let yardSyncInFlight = null;
                 const scheduleRealtimeYardSync = () => {
                     if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
                     clearTimeout(yardRealtimeDebounceTimer);
                     yardRealtimeDebounceTimer = setTimeout(async () => {
-                        if (yardSyncInFlight) {
-                            await yardSyncInFlight.catch(() => {});
-                        }
-                        yardSyncInFlight = (async () => {
-                            await Promise.all([
-                                fetchYardContainersFromSupabase(),
-                                fetchYardMovementsFromSupabase(),
-                                fetchYardRevenuesFromSupabase()
-                            ]);
-                            deduplicateAllCollections();
-                            refreshYard();
-                            refreshYardDashboard();
-                            renderYardReports();
-                            renderYardRevenue();
-                            populateYardOutContainerDropdown();
-                        })();
-                        try {
-                            await yardSyncInFlight;
-                        } finally {
-                            yardSyncInFlight = null;
-                        }
+                        await Promise.all([
+                            fetchYardContainersFromSupabase(),
+                            fetchYardMovementsFromSupabase(),
+                            fetchYardRevenuesFromSupabase()
+                        ]);
+                        deduplicateAllCollections();
+                        refreshYard();
+                        refreshYardDashboard();
+                        renderYardReports();
+                        renderYardRevenue();
+                        populateYardOutContainerDropdown();
                     }, 50);
                 };
 
@@ -4191,11 +4161,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		let activeCloudSavePromise = null;
 
         async function saveCloudData() {
-			isSavingCloudData = true;
-            lastLocalSaveTimestamp = Date.now();
             if (activeCloudSavePromise) {
                 await activeCloudSavePromise.catch(() => {});
             }
+            isSavingCloudData = true;
+            lastLocalSaveTimestamp = Date.now();
 
             activeCloudSavePromise = (async () => {
                 try {
@@ -4881,16 +4851,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
                     if (skymoverMapMarkersLayer) skymoverMapMarkersLayer.clearLayers();
 
-					adminHubs.forEach(c => {
+                    adminHubs.forEach(c => {
                         const marker = L.marker([parseFloat(c.lat), parseFloat(c.lng)]);
-                        marker.bindPopup(`<b>Admin Hub:</b> ${escapeHtml(c.name)}<br><b>Type:</b> ${escapeHtml(c.type || 'Hub')}<br>Lat: ${escapeHtml(c.lat)}, Lng: ${escapeHtml(c.lng)}`);
+                        marker.bindPopup(`<b>Admin Hub:</b> ${c.name}<br><b>Type:</b> ${c.type || 'Hub'}<br>Lat: ${c.lat}, Lng: ${c.lng}`);
                         skymoverMapMarkersLayer.addLayer(marker);
                     });
 
                     const activeMarker = L.marker([jitterLat, jitterLng], {
                         icon: L.divIcon({
                             className: 'custom-fleet-marker',
-                            html: '<div style="background-color: #0284c7; color: white; padding: 4px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">🚛 ' + escapeHtml(activeUnit) + '</div>'
+                            html: '<div style="background-color: #0284c7; color: white; padding: 4px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.3);">🚛 ' + activeUnit + '</div>'
                         })
                     });
                     activeMarker.bindPopup(`<b>Active Fleet Unit:</b> ${escapeHtml(activeUnit)}<br><b>Nearest Hub:</b> ${escapeHtml(nearestHubInfo.hub)} (${escapeHtml(nearestHubInfo.distanceKm)} km)<br><b>Coordinates:</b> ${escapeHtml(jitterLat)}, ${escapeHtml(jitterLng)}<br><b>Time:</b> ${escapeHtml(new Date().toLocaleTimeString())}`);
@@ -5671,11 +5641,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             <img src="${base64Data}" class="w-full h-full object-cover transition transform group-hover:scale-105" alt="Attachment Preview" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%239ca3af%22 stroke-width=%222%22><rect width=%2218%22 height=%2218%22 x=%223%22 y=%223%22 rx=%222%22 ry=%222%22/><circle cx=%229%22 cy=%229%22 r=%222%22/><path d=%22m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21%22/></svg>'; this.classList.add('p-3', 'bg-gray-100', 'object-contain');">
                             <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white text-[10px] font-bold">View</div>
                         `;
-					} else {
+                    } else {
                         thumb.innerHTML = `
                             <div class="flex flex-col items-center justify-center p-1 text-center">
                                 <i class="fa-solid fa-file-pdf text-rose-400 text-lg mb-1"></i>
-                                <span class="text-[9px] font-bold text-slate-200 truncate w-full" title="${escapeAttr(optimizedFile.name)}">${escapeHtml(optimizedFile.name)}</span>
+                                <span class="text-[9px] font-bold text-slate-200 truncate w-full" title="${optimizedFile.name}">${optimizedFile.name}</span>
                             </div>
                         `;
                     }
@@ -5752,11 +5722,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    }).filter(Boolean).join('');
 		    return itemsHtml || `<span class="text-slate-400 italic text-[10px]">${escapeHtml(emptyLabel)}</span>`;
 		}
-		// ==========================================
+	// ==========================================
         // FULL-DETAIL PDF & EXCEL REPORT GENERATORS (WITH ACTUAL EMBEDDED PHOTOS & UNCROPPED LAYOUT)
         // ==========================================
-		async function generateModulePDFReport(moduleName) {
-            if (isClientQrMode || !currentUser || !requireAdminExecution(`export PDF Report for ${moduleName}`)) return;
+        async function generateModulePDFReport(moduleName) {
+            if (!requireAdminExecution(`export PDF Report for ${moduleName}`)) return;
 
             let reportTitle = `Skymover Transportation - ${moduleName} Full Detailed Report`;
             let reportContentHTML = '';
@@ -5782,7 +5752,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     <h3 class="font-bold text-xs uppercase text-slate-700 mb-1">Active Fleet Dispatches</h3>
                     <table class="w-full text-left text-[10px] border-collapse border border-slate-300 mb-4">
                         <tr class="bg-slate-100 font-bold"><th class="border p-1.5">Unit ID</th><th class="border p-1.5">Origin Hub</th><th class="border p-1.5">Destination Hub</th><th class="border p-1.5">Route</th><th class="border p-1.5">Driver</th><th class="border p-1.5">Status</th></tr>
-                        ${dispatches.length ? dispatches.map(d => `<tr><td class="border p-1.5 font-bold">${escapeHtml(d.unit)}</td><td class="border p-1.5">${escapeHtml(d.originHub || '—')}</td><td class="border p-1.5">${escapeHtml(d.destinationHub || d.nearestHub || '—')}</td><td class="border p-1.5">${escapeHtml(d.route)}</td><td class="border p-1.5">${escapeHtml(d.driver)}</td><td class="border p-1.5">${escapeHtml(d.status)}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-2 text-center text-slate-500">No dispatch records.</td></tr>'}
+                        ${dispatches.length ? dispatches.map(d => `<tr><td class="border p-1.5 font-bold">${d.unit}</td><td class="border p-1.5">${d.originHub || '—'}</td><td class="border p-1.5">${d.destinationHub || d.nearestHub || '—'}</td><td class="border p-1.5">${d.route}</td><td class="border p-1.5">${d.driver}</td><td class="border p-1.5">${d.status}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-2 text-center text-slate-500">No dispatch records.</td></tr>'}
                     </table>
                 `;
             } else if (moduleName === 'Vehicle Masterlist') {
@@ -5790,7 +5760,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const vehicles = db.vehicles || [];
                 reportContentHTML = `<table class="w-full text-left text-xs border-collapse border border-slate-300">
                     <tr class="bg-slate-100 font-bold"><th class="border p-2">Unit ID</th><th class="border p-2">Model</th><th class="border p-2">Status</th><th class="border p-2">Assigned Driver</th><th class="border p-2">Attached Photos</th></tr>
-                    ${vehicles.length ? vehicles.map(v => `<tr><td class="border p-2 font-bold font-mono">${escapeHtml(v.id)}</td><td class="border p-2">${escapeHtml(v.model)}</td><td class="border p-2">${escapeHtml(v.status)}</td><td class="border p-2">${escapeHtml(v.driver || 'Unassigned')}</td><td class="border p-2">${renderPhotoThumbnailsForReport(v.attachments, 'No photo')}</td></tr>`).join('') : '<tr><td colspan="5" class="border p-3 text-center text-slate-500">No vehicle records.</td></tr>'}
+                    ${vehicles.length ? vehicles.map(v => `<tr><td class="border p-2 font-bold font-mono">${v.id}</td><td class="border p-2">${v.model}</td><td class="border p-2">${v.status}</td><td class="border p-2">${v.driver || 'Unassigned'}</td><td class="border p-2">${renderPhotoThumbnailsForReport(v.attachments, 'No photo')}</td></tr>`).join('') : '<tr><td colspan="5" class="border p-3 text-center text-slate-500">No vehicle records.</td></tr>'}
                 </table>`;
             } else if (moduleName === 'Driver Management') {
                 const drivers = db.drivers || [];
@@ -5806,15 +5776,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <th class="border p-1.5">Rating</th>
                         <th class="border p-1.5">ID / Photo</th>
                     </tr>
-					${drivers.length ? drivers.map(d => `<tr>
-                        <td class="border p-1.5 font-bold">${escapeHtml(d.driver_name || d.name || '—')}</td>
-                        <td class="border p-1.5 font-mono">${escapeHtml(d.driver_license_number || d.driver_license || d.license || '—')}</td>
-                        <td class="border p-1.5 font-mono">${escapeHtml(d.driver_phone || d.phone || '—')}</td>
-                        <td class="border p-1.5">${escapeHtml(d.helper_name || '—')}</td>
-                        <td class="border p-1.5 font-mono">${escapeHtml(d.helper_phone || '—')}</td>
-                        <td class="border p-1.5 font-mono font-bold">${escapeHtml(d.truck || 'Unassigned')}</td>
-                        <td class="border p-1.5">${escapeHtml(d.status || 'Available')}</td>
-                        <td class="border p-1.5">${escapeHtml(d.rating || '5.0 ★')}</td>
+                    ${drivers.length ? drivers.map(d => `<tr>
+                        <td class="border p-1.5 font-bold">${d.driver_name || d.name || '—'}</td>
+                        <td class="border p-1.5 font-mono">${d.driver_license_number || d.driver_license || d.license || '—'}</td>
+                        <td class="border p-1.5 font-mono">${d.driver_phone || d.phone || '—'}</td>
+                        <td class="border p-1.5">${d.helper_name || '—'}</td>
+                        <td class="border p-1.5 font-mono">${d.helper_phone || '—'}</td>
+                        <td class="border p-1.5 font-mono font-bold">${d.truck || 'Unassigned'}</td>
+                        <td class="border p-1.5">${d.status || 'Available'}</td>
+                        <td class="border p-1.5">${d.rating || '5.0 ★'}</td>
                         <td class="border p-1.5">${renderPhotoThumbnailsForReport(d.attachments, 'No ID photo')}</td>
                     </tr>`).join('') : '<tr><td colspan="9" class="border p-3 text-center text-slate-500">No driver records.</td></tr>'}
                 </table>`;
@@ -5823,14 +5793,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const logs = db.fuelLogs || [];
                 reportContentHTML = `<table class="w-full text-left text-xs border-collapse border border-slate-300">
                     <tr class="bg-slate-100 font-bold"><th class="border p-2">Unit ID</th><th class="border p-2">Volume (Liters)</th><th class="border p-2">Total Cost</th><th class="border p-2">Station</th><th class="border p-2">Date</th><th class="border p-2">Receipt Photo</th></tr>
-                    ${logs.length ? logs.map(f => `<tr><td class="border p-2 font-bold font-mono">${escapeHtml(f.unit)}</td><td class="border p-2">${escapeHtml(f.liters)}</td><td class="border p-2 font-bold">${escapeHtml(f.cost)}</td><td class="border p-2">${escapeHtml(f.station || '—')}</td><td class="border p-2 font-mono">${escapeHtml(f.date || '—')}</td><td class="border p-2">${renderPhotoThumbnailsForReport(f.attachments, 'No receipt')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No fuel logs.</td></tr>'}
+                    ${logs.length ? logs.map(f => `<tr><td class="border p-2 font-bold font-mono">${f.unit}</td><td class="border p-2">${f.liters}</td><td class="border p-2 font-bold">${f.cost}</td><td class="border p-2">${f.station || '—'}</td><td class="border p-2 font-mono">${f.date || '—'}</td><td class="border p-2">${renderPhotoThumbnailsForReport(f.attachments, 'No receipt')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No fuel logs.</td></tr>'}
                 </table>`;
             } else if (moduleName === 'Fleet Maintenance') {
                 orientationMode = 'portrait';
                 const logs = db.maintenanceLogs || [];
                 reportContentHTML = `<table class="w-full text-left text-xs border-collapse border border-slate-300">
                     <tr class="bg-slate-100 font-bold"><th class="border p-2">Unit ID</th><th class="border p-2">Issue / Service Required</th><th class="border p-2">Estimated Cost</th><th class="border p-2">Status</th><th class="border p-2">Date</th><th class="border p-2">Service Photo</th></tr>
-                    ${logs.length ? logs.map(m => `<tr><td class="border p-2 font-bold font-mono">${escapeHtml(m.unit)}</td><td class="border p-2">${escapeHtml(m.issue)}</td><td class="border p-2 font-bold">${escapeHtml(m.cost)}</td><td class="border p-2">${escapeHtml(m.status)}</td><td class="border p-2 font-mono">${escapeHtml(m.date || '—')}</td><td class="border p-2">${renderPhotoThumbnailsForReport(m.attachments, 'No photo')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No maintenance logs.</td></tr>'}
+                    ${logs.length ? logs.map(m => `<tr><td class="border p-2 font-bold font-mono">${m.unit}</td><td class="border p-2">${m.issue}</td><td class="border p-2 font-bold">${m.cost}</td><td class="border p-2">${m.status}</td><td class="border p-2 font-mono">${m.date || '—'}</td><td class="border p-2">${renderPhotoThumbnailsForReport(m.attachments, 'No photo')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No maintenance logs.</td></tr>'}
                 </table>`;
             } else if (moduleName === 'GPS & Dispatch') {
                 const logs = db.dispatchLogs || [];
@@ -5846,15 +5816,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <th class="border p-1.5">Driver Notes / Remarks</th>
                         <th class="border p-1.5">Waybill Photo</th>
                     </tr>
-					${logs.length ? logs.map(d => `<tr>
-                        <td class="border p-1.5 font-bold font-mono">${escapeHtml(d.unit)}</td>
-                        <td class="border p-1.5">${escapeHtml(d.originHub || '—')}</td>
-                        <td class="border p-1.5">${escapeHtml(d.destinationHub || d.nearestHub || '—')}</td>
-                        <td class="border p-1.5">${escapeHtml(d.route)}</td>
-                        <td class="border p-1.5 font-bold">${escapeHtml(d.driver)}</td>
-                        <td class="border p-1.5">${escapeHtml(d.status)}</td>
-                        <td class="border p-1.5 font-mono">${(d.lat !== null && d.lat !== undefined && d.lng !== null && d.lng !== undefined) ? `${escapeHtml(d.lat)}, ${escapeHtml(d.lng)}` : '—'}</td>
-                        <td class="border p-1.5">${escapeHtml(d.driverNotes || '—')}</td>
+                    ${logs.length ? logs.map(d => `<tr>
+                        <td class="border p-1.5 font-bold font-mono">${d.unit}</td>
+                        <td class="border p-1.5">${d.originHub || '—'}</td>
+                        <td class="border p-1.5">${d.destinationHub || d.nearestHub || '—'}</td>
+                        <td class="border p-1.5">${d.route}</td>
+                        <td class="border p-1.5 font-bold">${d.driver}</td>
+                        <td class="border p-1.5">${d.status}</td>
+                        <td class="border p-1.5 font-mono">${(d.lat !== null && d.lat !== undefined && d.lng !== null && d.lng !== undefined) ? `${d.lat}, ${d.lng}` : '—'}</td>
+                        <td class="border p-1.5">${d.driverNotes || '—'}</td>
                         <td class="border p-1.5">${renderPhotoThumbnailsForReport(d.attachments, 'No photo')}</td>
                     </tr>`).join('') : '<tr><td colspan="9" class="border p-3 text-center text-slate-500">No dispatch logs.</td></tr>'}
                 </table>`;
@@ -5875,18 +5845,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <th class="border p-1">Remarks</th>
                         <th class="border p-1">Actual Photos</th>
                     </tr>
-					${containers.length ? containers.map(c => `<tr>
-                        <td class="border p-1 font-bold font-mono">${escapeHtml(c.number)}</td>
-                        <td class="border p-1">${escapeHtml(c.size)} / ${escapeHtml(c.type || 'Dry')}</td>
-                        <td class="border p-1 font-bold">${escapeHtml(c.line)}</td>
-                        <td class="border p-1">${escapeHtml(c.truckingName || '—')}<br><span class="font-mono">${escapeHtml(c.plate || '—')}</span></td>
-                        <td class="border p-1">${escapeHtml(c.driver || '—')}<br><span class="font-mono">EIR: ${escapeHtml(c.eir || '—')}</span></td>
-                        <td class="border p-1">${escapeHtml(c.condition || 'Good')} / <strong>${escapeHtml(c.status)}</strong></td>
-                        <td class="border p-1 font-mono">${escapeHtml(c.block || 'A')}/${escapeHtml(c.bay || '1')}/${escapeHtml(c.row || 'GROUND')}/T${escapeHtml(c.tier || '1')}</td>
-                        <td class="border p-1 font-mono">${escapeHtml(c.date || '—')}<br>${escapeHtml(c.gateInToD || '')}</td>
-                        <td class="border p-1 font-mono">${escapeHtml(c.gateOutDate || 'Active')}</td>
-                        <td class="border p-1 font-mono">In: ₱${escapeHtml(c.vanInAmount || 0)} (${escapeHtml(c.vanInStats || 'PAID')})<br>Out: ₱${escapeHtml(c.vanOutAmount || 0)}</td>
-                        <td class="border p-1">${escapeHtml(c.remarks || '—')}</td>
+                    ${containers.length ? containers.map(c => `<tr>
+                        <td class="border p-1 font-bold font-mono">${c.number}</td>
+                        <td class="border p-1">${c.size} / ${c.type || 'Dry'}</td>
+                        <td class="border p-1 font-bold">${c.line}</td>
+                        <td class="border p-1">${c.truckingName || '—'}<br><span class="font-mono">${c.plate || '—'}</span></td>
+                        <td class="border p-1">${c.driver || '—'}<br><span class="font-mono">EIR: ${c.eir || '—'}</span></td>
+                        <td class="border p-1">${c.condition || 'Good'} / <strong>${c.status}</strong></td>
+                        <td class="border p-1 font-mono">${c.block || 'A'}/${c.bay || '1'}/${c.row || 'GROUND'}/T${c.tier || '1'}</td>
+                        <td class="border p-1 font-mono">${c.date || '—'}<br>${c.gateInToD || ''}</td>
+                        <td class="border p-1 font-mono">${c.gateOutDate || 'Active'}</td>
+                        <td class="border p-1 font-mono">In: ₱${c.vanInAmount || 0} (${c.vanInStats || 'PAID'})<br>Out: ₱${c.vanOutAmount || 0}</td>
+                        <td class="border p-1">${c.remarks || '—'}</td>
                         <td class="border p-1">${renderPhotoThumbnailsForReport([...(c.photos || []), ...(c.releasePhotos || [])], 'No photo')}</td>
                     </tr>`).join('') : '<tr><td colspan="12" class="border p-3 text-center text-slate-500">No container records.</td></tr>'}
                 </table>`;
@@ -5895,17 +5865,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const expenses = db.expenseLogs || [];
                 reportContentHTML = `<table class="w-full text-left text-xs border-collapse border border-slate-300">
                     <tr class="bg-slate-100 font-bold"><th class="border p-2">Trip ID</th><th class="border p-2">Fuel (₱)</th><th class="border p-2">Tolls (₱)</th><th class="border p-2">Maintenance (₱)</th><th class="border p-2">Total Cost (₱)</th><th class="border p-2">Receipt Photo</th></tr>
-                    ${expenses.length ? expenses.map(e => `<tr><td class="border p-2 font-bold">${escapeHtml(e.trip)}</td><td class="border p-2">${escapeHtml(e.fuel)}</td><td class="border p-2">${escapeHtml(e.tolls)}</td><td class="border p-2">${escapeHtml(e.maintenance)}</td><td class="border p-2 font-bold">${escapeHtml(e.total)}</td><td class="border p-2">${renderPhotoThumbnailsForReport(e.attachments, 'No receipt')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No fleet expense records.</td></tr>'}
+                    ${expenses.length ? expenses.map(e => `<tr><td class="border p-2 font-bold">${e.trip}</td><td class="border p-2">${e.fuel}</td><td class="border p-2">${e.tolls}</td><td class="border p-2">${e.maintenance}</td><td class="border p-2 font-bold">${e.total}</td><td class="border p-2">${renderPhotoThumbnailsForReport(e.attachments, 'No receipt')}</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No fleet expense records.</td></tr>'}
                 </table>`;
             } else if (moduleName === 'Hub Locations') {
                 const hubs = getActiveHubLocations();
                 reportContentHTML = `<table class="w-full text-left text-xs border-collapse border border-slate-300">
                     <tr class="bg-slate-100 font-bold"><th class="border p-2">Hub Name</th><th class="border p-2">Hub Type</th><th class="border p-2">Address / Corridor</th><th class="border p-2">Latitude</th><th class="border p-2">Longitude</th><th class="border p-2">Geofence Radius</th></tr>
-                    ${hubs.length ? hubs.map(h => `<tr><td class="border p-2 font-bold">${escapeHtml(h.name)}</td><td class="border p-2">${escapeHtml(h.type || 'Hub')}</td><td class="border p-2">${escapeHtml(h.address || '—')}</td><td class="border p-2 font-mono">${escapeHtml(h.lat)}</td><td class="border p-2 font-mono">${escapeHtml(h.lng)}</td><td class="border p-2 font-mono">${escapeHtml(h.radius || 5)} km</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No hub locations assigned.</td></tr>'}
+                    ${hubs.length ? hubs.map(h => `<tr><td class="border p-2 font-bold">${h.name}</td><td class="border p-2">${h.type || 'Hub'}</td><td class="border p-2">${h.address || '—'}</td><td class="border p-2 font-mono">${h.lat}</td><td class="border p-2 font-mono">${h.lng}</td><td class="border p-2 font-mono">${h.radius || 5} km</td></tr>`).join('') : '<tr><td colspan="6" class="border p-3 text-center text-slate-500">No hub locations assigned.</td></tr>'}
                 </table>`;
-			} else {
+            } else {
                 orientationMode = 'portrait';
-                reportContentHTML = `<p class="text-sm">Comprehensive operational statement generated for ${escapeHtml(moduleName)} on ${escapeHtml(new Date().toLocaleString())}.</p>`;
+                reportContentHTML = `<p class="text-sm">Comprehensive operational statement generated for ${moduleName} on ${new Date().toLocaleString()}.</p>`;
             }
 
 			const element = document.createElement('div');
@@ -5938,42 +5908,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             await embedAllImagesInElementForPdf(element);
 
-			try {
-                await html2pdf().from(element).set({
-                    margin: 0.3,
-                    filename: `Skymover_${moduleName.replace(/\s+/g, '_')}_Full_Report.pdf`,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, allowTaint: true },
-                    jsPDF: { unit: 'in', format: 'letter', orientation: orientationMode },
-                    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-                }).save();
-            } catch (err) {
-                console.error('generateModulePDFReport error:', err);
-                alert('❌ Failed to generate PDF report: ' + (err.message || err));
-            }
+            html2pdf().from(element).set({
+                margin: 0.3,
+                filename: `Skymover_${moduleName.replace(/\s+/g, '_')}_Full_Report.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, allowTaint: true },
+                jsPDF: { unit: 'in', format: 'letter', orientation: orientationMode },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            }).save();
         }
 
-		function csvCell(v) {
-            const raw = String(v !== undefined && v !== null ? v : '');
-            const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-            return `"${safe.replace(/"/g, '""')}"`;
-        }
-
-        function downloadCsvFile(csvRows, filename) {
-            const csvString = "\uFEFF" + csvRows.map(row => row.map(csvCell).join(",")).join("\r\n");
-            const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-		
-		function generateModuleExcelReport(moduleName) {
+        function generateModuleExcelReport(moduleName) {
             if (!requireAdminExecution(`export Excel Spreadsheet for ${moduleName}`)) return;
+            const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
             let csvRows = [];
 
             if (moduleName === 'Dashboard') {
@@ -6043,17 +5990,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 csvRows = [
                     ['Container No.', 'Size', 'Type', 'Shipping Line', 'Trucking Name', 'Truck Plate No.', 'Driver Name', 'Equipment', 'EIR / Reference No.', 'Condition', 'Status', 'Block', 'Bay', 'Row', 'Tier', 'Gate-In Date & Time', 'ETA Arrival Date & Time', 'Gate-In Time of Day', 'Gate-Out Date & Time', 'ETA Pull-out Date & Time', 'Gate-Out Time of Day', 'Release Customer', 'Storage Fee Type', 'Storage Rate/Day (PHP)', 'Storage Days', 'Van In Amount (PHP)', 'Van In Payment Status', 'Van Out Amount (PHP)', 'Total Billed Amount (PHP)', 'Remarks', 'Gate-In Photos', 'Gate-Out Photos'],
                     ...(yardDb.containers || []).map(c => {
-						const numUpper = (c.number || '').trim().toUpperCase();
+                        const numUpper = (c.number || '').trim().toUpperCase();
                         const gateInRemark = (c.remarks || '').trim();
-                        const cInMs = c.date ? new Date(c.date).getTime() : NaN;
-                        const cOutMs = c.gateOutDate ? new Date(c.gateOutDate).getTime() : NaN;
-                        const matchingOutMoves = gateOutMovements.filter(m => {
-                            if ((m.container || '').trim().toUpperCase() !== numUpper || !(m.remarks || '').trim()) return false;
-                            const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                            if (!isNaN(cOutMs) && !isNaN(mMs)) return Math.abs(mMs - cOutMs) <= 60000;
-                            if (!isNaN(cInMs) && !isNaN(mMs)) return mMs >= cInMs;
-                            return true;
-                        });
+                        const matchingOutMoves = gateOutMovements.filter(
+                            m => (m.container || '').trim().toUpperCase() === numUpper && (m.remarks || '').trim()
+                        );
                         let combinedRemarks = gateInRemark;
                         matchingOutMoves.forEach(m => {
                             const outRem = (m.remarks || '').trim();
@@ -6129,9 +6070,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     [esc(moduleName), new Date().toISOString(), 'Active']
                 ];
             }
-			downloadCsvFile(csvRows, `Skymover_${moduleName.replace(/\s+/g, '_')}_Full_Spreadsheet.csv`);
+
+            let csvContent = "data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n");
+            let encodedUri = encodeURI(csvContent);
+            let link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `Skymover_${moduleName.replace(/\s+/g, '_')}_Full_Spreadsheet.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
-		
+
         function clearGateInPhotos() { stagedGateInPhotos = []; document.getElementById('gateInPhotoPreviewContainer').innerHTML = ''; }
         function clearGateOutPhotos() { stagedGateOutPhotos = []; document.getElementById('gateOutPhotoPreviewContainer').innerHTML = ''; }
         function clearGateInFormAndPhotos() {
@@ -6211,7 +6160,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
             yardDb = { containers: [], movements: [], revenues: [], expenses: [] };
         }
 
-		function saveDB() { safeLocalStorageSet('skymover_unified_db_v3', db); }
+        function saveDB() { safeLocalStorageSet('skymover_unified_db_v3', db); }
+        function saveYardDB() { saveCloudData(); }
 
         let currentLang = 'en';
         const translations = {
@@ -6464,11 +6414,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const activeTrans = (db.transshipments || []).find(t => t.status && t.status.includes('Hub Accepted')) || (db.transshipments || [])[0];
                 const activeContainer = (yardDb.containers || []).find(c => c.status !== 'Released') || { number: '—', size: '—' };
 
-				infoContainer.innerHTML = `
-                    <div><span class="text-slate-400">Assigned Unit / Driver:</span> <strong class="text-white">${escapeHtml(primaryDispatch ? primaryDispatch.unit : identity.unit_id)} (${escapeHtml(primaryDispatch ? primaryDispatch.driver : identity.driver_name)})</strong></div>
-                    <div><span class="text-slate-400">Active Route / Waybill:</span> <strong class="text-white">${escapeHtml(primaryDispatch ? primaryDispatch.route : (activeTrans ? activeTrans.origin : 'Standby / Unassigned'))}</strong></div>
-                    <div><span class="text-slate-400">Container:</span> <strong class="text-white">${escapeHtml(activeContainer.number)} (${escapeHtml(activeContainer.size || '—')})</strong></div>
-                    <div><span class="text-slate-400">Trip Status:</span> <span class="text-emerald-400 font-bold">${escapeHtml(primaryDispatch ? (primaryDispatch.status || 'In Transit') : 'Standby & Ready')}</span></div>
+                infoContainer.innerHTML = `
+                    <div><span class="text-slate-400">Assigned Unit / Driver:</span> <strong class="text-white">${primaryDispatch ? primaryDispatch.unit : identity.unit_id} (${primaryDispatch ? primaryDispatch.driver : identity.driver_name})</strong></div>
+                    <div><span class="text-slate-400">Active Route / Waybill:</span> <strong class="text-white">${primaryDispatch ? primaryDispatch.route : (activeTrans ? activeTrans.origin : 'Standby / Unassigned')}</strong></div>
+                    <div><span class="text-slate-400">Container:</span> <strong class="text-white">${activeContainer.number} (${activeContainer.size || '—'})</strong></div>
+                    <div><span class="text-slate-400">Trip Status:</span> <span class="text-emerald-400 font-bold">${primaryDispatch ? (primaryDispatch.status || 'In Transit') : 'Standby & Ready'}</span></div>
                 `;
             }
 
@@ -6555,7 +6505,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     ((d.driver_license_number || d.driver_license || '').trim().toUpperCase() === driver_license_number ||
                      (d.driver_name || d.name || '').trim().toLowerCase() === driver_name.toLowerCase())
                 );
-				if (dupIdx !== -1) {
+                if (dupIdx !== -1) {
                     alert(`⚠️ Duplicate Entry Blocked: Driver "${driver_name}" (License: ${driver_license_number}) is already registered in the Driver Roster.`);
                     return;
                 }
@@ -6707,20 +6657,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-			const escCsv = (v) => {
-                const str = String(v ?? '');
-                const safeStr = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
-                return `"${safeStr.replace(/"/g, '""')}"`;
-            };
             const csvRows = [
                 ['Timestamp', 'User Email', 'User Role', 'Action', 'Table Name', 'New Data Payload'],
                 ...(logs || []).map(l => [
-                    escCsv(l.changed_at),
-                    escCsv(l.user_email || 'System'),
-                    escCsv(l.user_role || 'API'),
-                    escCsv(l.action),
-                    escCsv(l.table_name),
-                    escCsv(JSON.stringify(l.new_data || {}))
+                    l.changed_at,
+                    l.user_email || 'System',
+                    l.user_role || 'API',
+                    l.action,
+                    l.table_name,
+                    `"${JSON.stringify(l.new_data || {}).replace(/"/g, '""')}"`
                 ])
             ];
             let csvContent = "data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n");
@@ -7012,7 +6957,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-			if(!confirm(`⚠️ Are you sure you want to permanently delete user account "${targetEmail}" from both RBAC Users and Database Authentication?`)) {
+            if(!confirm(`⚠️ Are you sure you want to permanently delete user account "${targetEmail}" from both RBAC Users and Database Authentication?`)) {
                 return;
             }
 
@@ -7110,7 +7055,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-			if (addedCount > 0) {
+            if (addedCount > 0) {
                 await saveCloudData();
                 alert(`✅ Synced ${addedCount} missing user(s) into RBAC User & Role Management.`);
             } else if (!Array.isArray(knownUsersList)) {
@@ -7462,7 +7407,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }).save();
         }
 
-		function exportExpenseForecastCSV() {
+        function exportExpenseForecastCSV() {
             if (!requireAdminExecution("export Fleet Expense Forecast CSV")) return;
             const horizonDays = parseInt(document.getElementById('forecastHorizonSelect')?.value || '30', 10);
             const growthPct = parseFloat(document.getElementById('forecastGrowthSlider')?.value || '0');
@@ -7475,7 +7420,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 ['Yard Operating Expenses', f.baseYard.toFixed(2), f.projYard.toFixed(2)],
                 ['TOTAL PROJECTED', (f.baseFuel + f.baseTolls + f.baseMaint + f.baseYard).toFixed(2), f.projTotal.toFixed(2)]
             ];
-            downloadCsvFile(csvRows, `Skymover_Expense_Forecast_${horizonDays}d.csv`);
+            let csvContent = "data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n");
+            let link = document.createElement("a");
+            link.setAttribute("href", encodeURI(csvContent));
+            link.setAttribute("download", `Skymover_Expense_Forecast_${horizonDays}d.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         const REPORT_DATASET_SCHEMAS = {
@@ -7561,15 +7512,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const rows = schema.getRows();
             const cols = tpl.columns && tpl.columns.length ? tpl.columns : schema.columns;
 
-			if (format === 'csv') {
+            if (format === 'csv') {
                 const csvRows = [
                     cols,
-                    ...rows.map(r => cols.map(c => r[c] ?? ''))
+                    ...rows.map(r => cols.map(c => `"${String(r[c] !== undefined && r[c] !== null ? r[c] : '').replace(/"/g, '""')}"`))
                 ];
-                downloadCsvFile(csvRows, `${tpl.name.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`);
+                let csvContent = "data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n");
+                let link = document.createElement("a");
+                link.setAttribute("href", encodeURI(csvContent));
+                link.setAttribute("download", `${tpl.name.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
                 return;
             }
-			
+
             const orientationMode = tpl.orientation || 'portrait';
 
             const el = document.createElement('div');
@@ -7671,8 +7628,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         </td>
                     </tr>
                 `).join('') : `<tr><td colspan="6" class="p-6 text-center text-slate-500 font-medium">
-					No hub locations assigned yet. Click <strong>"+ Add Hub Location"</strong> to create a custom hub, or click
-                    <button type="button" onclick="loadDefaultPhilippineHubs()" class="text-sky-700 font-bold underline hover:text-sky-900 ml-1">Load Default Philippine Hubs</button>.
+                    No hub locations assigned yet. Click <strong>"+ Add Hub Location"</strong> to create a custom hub, or click
+                    <button onclick="loadDefaultPhilippineHubs()" class="text-sky-700 font-bold underline hover:text-sky-900 ml-1">Load Default Philippine Hubs</button>.
                 </td></tr>`;
 
                 content.innerHTML = `
@@ -8724,7 +8681,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const expenses = yardDb.expenses || [];
             const target = expenses[index];
             if (!target) return;
-            if (!confirm(`Are you sure you want to permanently delete the expense "${target.description || ''}" (₱${Number(target.amount || 0).toLocaleString()})?`)) return;
+            if (!confirm(`Are you sure you want to permanently delete the expense "${target.description}" (₱${Number(target.amount || 0).toLocaleString()})?`)) return;
 
             isSavingCloudData = true;
             lastLocalSaveTimestamp = Date.now();
@@ -8881,11 +8838,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } catch (e) { return false; }
         }
 
-		let __yardContainersInFlight = null;
 		async function fetchYardContainersFromSupabase() {
             if (!supabaseClient) return;
-            if (__yardContainersInFlight) return __yardContainersInFlight;
-            __yardContainersInFlight = (async () => {
             try {
                 const { data, error } = await supabaseClient
                     .from('yard_containers')
@@ -8941,20 +8895,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     refreshYard();
                     populateYardOutContainerDropdown();
                 }
-			} catch (e) {
+            } catch (e) {
                 console.warn('fetchYardContainersFromSupabase notice:', e.message || e);
-            } finally {
-                __yardContainersInFlight = null;
             }
-            })();
-            return __yardContainersInFlight;
         }
 
-		let __yardRevenuesInFlight = null;
 		async function fetchYardRevenuesFromSupabase() {
             if (!supabaseClient) return;
-            if (__yardRevenuesInFlight) return __yardRevenuesInFlight;
-            __yardRevenuesInFlight = (async () => {
             try {
                 const { data, error } = await supabaseClient
                     .from('yard_revenues')
@@ -9012,7 +8959,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (!supabaseClient) return;
             try {
                 const { data, error } = await supabaseClient.from('yard_movements').select('*').order('movement_date', { ascending: false });
-				if (!error && Array.isArray(data)) {
+                if (!error && data && data.length > 0) {
                     const cloudMoves = data.map(m => ({
                         id: m.id, date: formatIsoToLocalDateTimeInput(m.movement_date),
                         kind: m.movement_kind, container: m.container_number, size: m.size || '',
@@ -9031,11 +8978,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         etaPulloutDate: formatIsoToLocalDateTimeInput(m.eta_pullout_date),
                         remarks: m.remarks || '', photos: Array.isArray(m.photos) ? m.photos : []
                     }));
-                    const cloudMoveIds = new Set(cloudMoves.map(m => String(m.id)));
-                    const retainedLocalMoves = (yardDb.movements || []).filter(
-                        m => !m || m.id === undefined || m.id === null || cloudMoveIds.has(String(m.id))
-                    );
-                    yardDb.movements = mergeRecordsSafely(retainedLocalMoves, cloudMoves, m => m.id ? `id:${m.id}` : `key:${m.kind}_${m.container}_${m.date}`);
+                    yardDb.movements = mergeRecordsSafely(yardDb.movements, cloudMoves, m => m.id ? `id:${m.id}` : `key:${m.kind}_${m.container}_${m.date}`);
 					deduplicateAllCollections();
                     refreshYardDashboard();
                     renderYardReports();
@@ -9083,7 +9026,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		async function deleteYardRevenueEntry(index) {
-            if (isClientQrMode || !currentUser || !requireAdminExecution("delete a Yard Revenue record")) return;
+            if (!requireAdminExecution("delete a Yard Revenue record")) return;
             const revenues = yardDb.revenues || [];
             const target = revenues[index];
             if (!target) return;
@@ -9124,7 +9067,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		async function deleteYardMovementEntry(index) {
-            if (isClientQrMode || !currentUser || !requireAdminExecution("delete a Yard Movement record")) return;
+            if (!requireAdminExecution("delete a Yard Movement record")) return;
             const movements = yardDb.movements || [];
             const target = movements[index];
             if (!target) return;
@@ -9148,30 +9091,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
             renderYardReports();
         }
 
-		async function removeGateNotificationsByContainer(containerNo, movementType = null) {
+		async function removeGateNotificationsByContainer(containerNo) {
             const cleanNo = String(containerNo || '').trim().toUpperCase();
             if (!cleanNo) return;
-            const normType = movementType ? String(movementType).trim().toUpperCase().replace(/-/g, '_') : '';
 
-            const matchesTarget = (r) => {
-                if (String(r.container_number || '').trim().toUpperCase() !== cleanNo) return false;
-                if (!normType) return true;
-                const rType = String(r.movement_type || '').trim().toUpperCase().replace(/-/g, '_');
-                return rType === normType;
-            };
-
-            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter(r => !matchesTarget(r));
+            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter(
+                r => String(r.container_number || '').trim().toUpperCase() !== cleanNo
+            );
 
             if (supabaseClient) {
                 try {
-                    let delQuery = supabaseClient
+                    await supabaseClient
                         .from('gate_notifications')
                         .delete()
                         .eq('container_number', cleanNo);
-                    if (normType) {
-                        delQuery = delQuery.eq('movement_type', normType);
-                    }
-                    await delQuery;
                 } catch (err) {
                     console.warn('gate_notifications cleanup by container notice:', err.message);
                 }
@@ -9206,14 +9139,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             });
 
 			if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-            const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
-            const hasGateInMov = yardDb.movements.some(m => {
-                if (String(m.kind || '').toUpperCase() !== 'GATE-IN' ||
-                    String(m.container || '').trim().toUpperCase() !== cleanNo) return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
-                return true;
-            });
+            const hasGateInMov = yardDb.movements.some(
+                m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
+                     String(m.container || '').trim().toUpperCase() === cleanNo
+            );
             if (!hasGateInMov) {
                 const gateInMovRecord = {
                     date: target.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
@@ -9251,8 +9180,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (typeof renderYardReports === 'function') renderYardReports();
             populateYardOutContainerDropdown();
 
-			await syncYardContainerToSupabase(target);
-            await removeGateNotificationsByContainer(cleanNo, 'GATE_IN');
+            await syncYardContainerToSupabase(target);
+            await removeGateNotificationsByContainer(cleanNo);
             await saveCloudData();
             renderClientGateNotificationsTable();
             void fetchClientGateNotifications();
@@ -9309,7 +9238,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		function editYardRevenueEntry(index) {
-            if (isClientQrMode || !currentUser || !requireAdminExecution("edit a Yard Revenue record")) return;
+            if (!requireAdminExecution("edit a Yard Revenue record")) return;
             const revenues = yardDb.revenues || [];
             const target = revenues[index];
             if (!target) return;
@@ -9589,9 +9518,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const data = await res.json();
                 hubSearchResultsCache = Array.isArray(data) ? data : [];
 
-				if (hubSearchResultsCache.length === 0) {
+                if (hubSearchResultsCache.length === 0) {
                     resultsBox.classList.remove('hidden');
-                    resultsBox.innerHTML = `<div class="p-2.5 text-[11px] text-amber-300 flex justify-between items-center"><span>No locations found for "${escapeHtml(query)}".</span><button type="button" onclick="document.getElementById('hubPickerSearchResults').classList.add('hidden')" class="text-slate-400 hover:text-white px-1 font-bold">✕</button></div>`;
+                    resultsBox.innerHTML = `<div class="p-2.5 text-[11px] text-amber-300 flex justify-between items-center"><span>No locations found for "${query}".</span><button type="button" onclick="document.getElementById('hubPickerSearchResults').classList.add('hidden')" class="text-slate-400 hover:text-white px-1 font-bold">✕</button></div>`;
                     return;
                 }
 
@@ -9604,7 +9533,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     </div>
                     ${hubSearchResultsCache.map((item, idx) => `
                         <button type="button" onclick="selectHubSearchResult(${idx}, true)" class="w-full text-left px-2.5 py-2 hover:bg-slate-800 border-b border-slate-800/80 last:border-0 transition flex justify-between items-start gap-2">
-                            <span class="text-[11px] text-slate-200 leading-snug"><i class="fa-solid fa-location-dot text-sky-400 mr-1.5"></i>${escapeHtml(item.display_name)}</span>
+                            <span class="text-[11px] text-slate-200 leading-snug"><i class="fa-solid fa-location-dot text-sky-400 mr-1.5"></i>${item.display_name}</span>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">${Number(item.lat).toFixed(4)}, ${Number(item.lon).toFixed(4)}</span>
                         </button>
                     `).join('')}
@@ -9773,30 +9702,30 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 fieldsContainer.innerHTML = html;
                 setTimeout(() => initHubLocationPickerMap(), 120);
                 return;
-			} else if (type === 'Vehicle') {
+            } else if (type === 'Vehicle') {
                 const existing = (editIndex !== null && db.vehicles && db.vehicles[editIndex]) ? db.vehicles[editIndex] : null;
                 titleEl.innerHTML = `<i class="fa-solid fa-truck text-sky-400 mr-2"></i> ${existing ? 'Edit' : 'Add New'} Vehicle`;
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? escapeAttr(existing.id) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Vehicle Model *</label><input type="text" id="beInput2" required value="${existing ? escapeAttr(existing.model) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? existing.id : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Vehicle Model *</label><input type="text" id="beInput2" required value="${existing ? existing.model : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                     <div><label class="block text-slate-300 mb-1 font-semibold">Initial Status</label><select id="beInput3" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"><option ${existing && existing.status === 'Active' ? 'selected' : ''}>Active</option><option ${existing && existing.status === 'Standby' ? 'selected' : ''}>Standby</option><option ${existing && existing.status === 'In Maintenance' ? 'selected' : ''}>In Maintenance</option></select></div>
                 `;
             } else if (type === 'Fuel') {
                 const existing = (editIndex !== null && db.fuelLogs && db.fuelLogs[editIndex]) ? db.fuelLogs[editIndex] : null;
                 titleEl.innerHTML = `<i class="fa-solid fa-gas-pump text-amber-400 mr-2"></i> ${existing ? 'Edit' : 'Log'} Fuel Fill`;
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? escapeAttr(existing.unit) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Volume (Liters) *</label><input type="text" id="beInput2" required value="${existing ? escapeAttr(existing.liters) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Total Cost (₱) *</label><input type="text" id="beInput3" required value="${existing ? escapeAttr(existing.cost) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-					<div><label class="block text-slate-300 mb-1 font-semibold">Fuel Station</label><input type="text" id="beInputStation" value="${existing ? escapeAttr(existing.station || '') : 'Shell Station'}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? existing.unit : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Volume (Liters) *</label><input type="text" id="beInput2" required value="${existing ? existing.liters : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Total Cost (₱) *</label><input type="text" id="beInput3" required value="${existing ? existing.cost : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+					<div><label class="block text-slate-300 mb-1 font-semibold">Fuel Station</label><input type="text" id="beInputStation" value="${existing ? (existing.station || '') : 'Shell Station'}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                 `;
             } else if (type === 'Maintenance') {
                 const existing = (editIndex !== null && db.maintenanceLogs && db.maintenanceLogs[editIndex]) ? db.maintenanceLogs[editIndex] : null;
                 titleEl.innerHTML = `<i class="fa-solid fa-screwdriver-wrench text-rose-400 mr-2"></i> ${existing ? 'Edit' : 'Schedule'} Maintenance`;
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? escapeAttr(existing.unit) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Issue / Service Required *</label><input type="text" id="beInput2" required value="${existing ? escapeAttr(existing.issue) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Estimated Cost (₱)</label><input type="text" id="beInput3" value="${existing ? escapeAttr(existing.cost) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" required value="${existing ? existing.unit : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Issue / Service Required *</label><input type="text" id="beInput2" required value="${existing ? existing.issue : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Estimated Cost (₱)</label><input type="text" id="beInput3" value="${existing ? existing.cost : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                 `;
             } else if (type === 'Dispatch') {
                 const existing = (editIndex !== null && db.dispatchLogs && db.dispatchLogs[editIndex]) ? db.dispatchLogs[editIndex] : null;
@@ -9805,18 +9734,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 let preselectedOrigin = existing && existing.originHub ? existing.originHub : '';
                 let preselectedDest = existing && existing.destinationHub ? existing.destinationHub : '';
                 const buildHubOptions = (selectedVal, placeholderText) => {
-                    const opts = [`<option value="">${escapeHtml(placeholderText)}</option>`];
+                    const opts = [`<option value="">${placeholderText}</option>`];
                     activeHubs.forEach(h => {
                         const sel = h.name === selectedVal ? 'selected' : '';
-                        opts.push(`<option value="${escapeAttr(h.name)}" ${sel}>${escapeHtml(h.name)} (${escapeHtml(h.type || 'Hub')})</option>`);
+                        opts.push(`<option value="${h.name.replace(/"/g, '&quot;')}" ${sel}>${h.name} (${h.type || 'Hub'})</option>`);
                     });
                     return opts.join('');
                 };
-                const vehicleOptionsHtml = (db.vehicles || []).map(v => `<option value="${escapeAttr(v.id)}">${escapeHtml(v.model || '')}</option>`).join('');
-                const driverOptionsHtml = (db.drivers || []).map(d => { const dName = d.driver_name || d.name || ''; return dName ? `<option value="${escapeAttr(dName)}">${escapeHtml(d.truck || 'Unassigned')}</option>` : ''; }).join('');
+                const vehicleOptionsHtml = (db.vehicles || []).map(v => `<option value="${v.id}">${v.model || ''}</option>`).join('');
+                const driverOptionsHtml = (db.drivers || []).map(d => { const dName = d.driver_name || d.name || ''; return dName ? `<option value="${dName}">${d.truck || 'Unassigned'}</option>` : ''; }).join('');
 
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" list="dispatchVehiclesDatalist" required value="${existing ? escapeAttr(existing.unit) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"><datalist id="dispatchVehiclesDatalist">${vehicleOptionsHtml}</datalist></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Unit ID *</label><input type="text" id="beInput1" list="dispatchVehiclesDatalist" required value="${existing ? existing.unit : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"><datalist id="dispatchVehiclesDatalist">${vehicleOptionsHtml}</datalist></div>
                     <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3 space-y-2.5">
                         <div class="flex justify-between items-center"><span class="text-[11px] font-bold text-emerald-300">Select Admin-Assigned Hubs</span><button type="button" onclick="swapDispatchHubs()" class="bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-600 px-2 py-0.5 rounded text-[10px] font-semibold">Swap Hubs</button></div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -9825,8 +9754,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         </div>
                         <div id="dispatchHubDistanceBadge" class="hidden text-[10px] font-mono text-slate-300 bg-slate-950 px-2.5 py-1.5 rounded border border-slate-800"></div>
                     </div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Route / Destination *</label><input type="text" id="beInput2" required value="${existing ? escapeAttr(existing.route) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Assigned Driver *</label><input type="text" id="beInput3" list="dispatchDriversDatalist" required value="${existing ? escapeAttr(existing.driver) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"><datalist id="dispatchDriversDatalist">${driverOptionsHtml}</datalist></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Route / Destination *</label><input type="text" id="beInput2" required value="${existing ? existing.route : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Assigned Driver *</label><input type="text" id="beInput3" list="dispatchDriversDatalist" required value="${existing ? existing.driver : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"><datalist id="dispatchDriversDatalist">${driverOptionsHtml}</datalist></div>
                 `;
                 fieldsContainer.innerHTML = html;
                 if (preselectedOrigin || preselectedDest) setTimeout(() => onDispatchHubSelectionChange(), 30);
@@ -9835,13 +9764,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const existing = (editIndex !== null && db.expenseLogs && db.expenseLogs[editIndex]) ? db.expenseLogs[editIndex] : null;
                 titleEl.innerHTML = `<i class="fa-solid fa-wallet text-teal-400 mr-2"></i> ${existing ? 'Edit' : 'Log'} Trip Expense`;
                 html = `
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Trip ID *</label><input type="text" id="beInput1" required value="${existing ? escapeAttr(existing.trip) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Trip ID *</label><input type="text" id="beInput1" required value="${existing ? existing.trip : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                     <div class="grid grid-cols-3 gap-2">
-                        <div><label class="block text-slate-300 mb-1 font-semibold">Fuel (₱)</label><input type="text" id="beInput2" value="${existing ? escapeAttr(existing.fuel) : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                        <div><label class="block text-slate-300 mb-1 font-semibold">Tolls (₱)</label><input type="text" id="beInputTolls" value="${existing ? escapeAttr(existing.tolls) : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
-                        <div><label class="block text-slate-300 mb-1 font-semibold">Maint. (₱)</label><input type="text" id="beInputMaint" value="${existing ? escapeAttr(existing.maintenance) : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                        <div><label class="block text-slate-300 mb-1 font-semibold">Fuel (₱)</label><input type="text" id="beInput2" value="${existing ? existing.fuel : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                        <div><label class="block text-slate-300 mb-1 font-semibold">Tolls (₱)</label><input type="text" id="beInputTolls" value="${existing ? existing.tolls : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
+                        <div><label class="block text-slate-300 mb-1 font-semibold">Maint. (₱)</label><input type="text" id="beInputMaint" value="${existing ? existing.maintenance : ''}" oninput="autoSumFleetExpenseModal()" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-white"></div>
                     </div>
-                    <div><label class="block text-slate-300 mb-1 font-semibold">Total Cost Summation (₱) *</label><input type="text" id="beInput3" required value="${existing ? escapeAttr(existing.total) : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-emerald-400 font-bold"></div>
+                    <div><label class="block text-slate-300 mb-1 font-semibold">Total Cost Summation (₱) *</label><input type="text" id="beInput3" required value="${existing ? existing.total : ''}" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-emerald-400 font-bold"></div>
                 `;
             }
             fieldsContainer.innerHTML = html;
@@ -10102,21 +10031,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		function downloadJsonFile(payloadObj, filename) {
-            const blob = new Blob([JSON.stringify(payloadObj, null, 2)], { type: "application/json;charset=utf-8;" });
-            const url = URL.createObjectURL(blob);
+        function backupUnifiedBackendData() {
+            const unifiedData = { managementBackend: db, emptyYard: yardDb, exportedAt: new Date().toISOString() };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(unifiedData, null, 2));
             const dlAnchorElem = document.createElement('a');
-            dlAnchorElem.href = url;
-            dlAnchorElem.download = filename;
+            dlAnchorElem.setAttribute("href", dataStr);
+            dlAnchorElem.setAttribute("download", 'SKYMOVER_Unified_Enterprise_Backup_' + new Date().toISOString().slice(0,10) + '.json');
             document.body.appendChild(dlAnchorElem);
             dlAnchorElem.click();
             dlAnchorElem.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-        }
-		
-		function backupUnifiedBackendData() {
-            const unifiedData = { managementBackend: db, emptyYard: yardDb, exportedAt: new Date().toISOString() };
-            downloadJsonFile(unifiedData, 'SKYMOVER_Unified_Enterprise_Backup_' + new Date().toISOString().slice(0, 10) + '.json');
         }
 
         function closeSubModule() { document.getElementById('subModuleModal').classList.add('hidden'); }
@@ -10197,17 +10120,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 </tr>
             `).join('') : '<tr><td colspan="8" class="p-4 text-center text-slate-500">No Gate-Out records found.</td></tr>';
 
-			const releaseMergedHtml = releasedContainers.length ? releasedContainers.map(c => {
-                const cNum = (c.number || '').trim().toUpperCase();
-                const cInMs = c.date ? new Date(c.date).getTime() : NaN;
-                const cOutMs = c.gateOutDate ? new Date(c.gateOutDate).getTime() : NaN;
-                const matchingOut = gateOutMovements.find(m => {
-                    if ((m.container || '').trim().toUpperCase() !== cNum) return false;
-                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                    if (!isNaN(cOutMs) && !isNaN(mMs)) return Math.abs(mMs - cOutMs) <= 60000;
-                    if (!isNaN(cInMs) && !isNaN(mMs)) return mMs >= cInMs;
-                    return true;
-                }) || {};
+            const releaseMergedHtml = releasedContainers.length ? releasedContainers.map(c => {
+                const matchingOut = gateOutMovements.find(m => (m.container || '').toUpperCase() === (c.number || '').toUpperCase()) || {};
                 const allPhotos = [...(c.photos || []), ...(c.releasePhotos || []), ...(matchingOut.photos || [])];
                 return `
                     <tr class="border-b font-medium text-slate-900 hover:bg-slate-50">
@@ -10231,11 +10145,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		function openExtractionReport() {
-            if (isClientQrMode) return;
-            if (!currentUser || currentUserRole === 'guest' || currentUserRole === 'driver') {
-                alert('⛔ RBAC Access Denied: Your role is not authorized to view the Visual Extraction Report.');
-                return;
-            }
             const modal = document.getElementById('subModuleModal');
             const content = document.getElementById('subModuleContent');
             if(!modal || !content) return;
@@ -10576,43 +10485,27 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const gateInMoves = allMovements.filter(m => normalizeMoveKind(m.kind) === 'GATE-IN');
             const gateOutMoves = allMovements.filter(m => normalizeMoveKind(m.kind) === 'GATE-OUT');
 
-			const gateInMoveKeys = new Set(
-                gateInMoves.map(m => {
-                    const num = (m.container || '').trim().toUpperCase();
-                    const dt = formatIsoToLocalDateTimeInput(m.date);
-                    return num ? `${num}__${dt}` : '';
-                }).filter(Boolean)
+            const uniqueGateInContainers = new Set(
+                gateInMoves.map(m => (m.container || '').trim().toUpperCase()).filter(Boolean)
             );
-            const containerCycleInKeys = new Set(
-                containers.map(c => {
+            // Include Gate-In containers from yard_containers if movement log wasn't inserted separately
+            containers.forEach(c => {
+                const num = (c.number || '').trim().toUpperCase();
+                if (num) uniqueGateInContainers.add(num);
+            });
+
+            const uniqueGateOutContainers = new Set(
+                gateOutMoves.map(m => (m.container || '').trim().toUpperCase()).filter(Boolean)
+            );
+            containers
+                .filter(c => c.status === 'Released')
+                .forEach(c => {
                     const num = (c.number || '').trim().toUpperCase();
-                    const dt = formatIsoToLocalDateTimeInput(c.date);
-                    return num ? `${num}__${dt}` : '';
-                }).filter(Boolean)
-            );
-            const combinedGateInCycles = new Set([...gateInMoveKeys, ...containerCycleInKeys]);
+                    if (num) uniqueGateOutContainers.add(num);
+                });
 
-            const gateOutMoveKeys = new Set(
-                gateOutMoves.map(m => {
-                    const num = (m.container || '').trim().toUpperCase();
-                    const dt = formatIsoToLocalDateTimeInput(m.date);
-                    return num ? `${num}__${dt}` : '';
-                }).filter(Boolean)
-            );
-            const containerCycleOutKeys = new Set(
-                containers
-                    .filter(c => c.status === 'Released')
-                    .map(c => {
-                        const num = (c.number || '').trim().toUpperCase();
-                        const dt = formatIsoToLocalDateTimeInput(c.gateOutDate || c.date);
-                        return num ? `${num}__${dt}` : '';
-                    })
-                    .filter(Boolean)
-            );
-            const combinedGateOutCycles = new Set([...gateOutMoveKeys, ...containerCycleOutKeys]);
-
-            const totalGateInUnits = Math.max(gateInMoves.length, combinedGateInCycles.size);
-            const totalGateOutUnits = Math.max(gateOutMoves.length, combinedGateOutCycles.size);
+            const totalGateInUnits = Math.max(gateInMoves.length, uniqueGateInContainers.size);
+            const totalGateOutUnits = Math.max(gateOutMoves.length, uniqueGateOutContainers.size);
 
             if (document.getElementById('dashGateInCount')) {
                 document.getElementById('dashGateInCount').innerText = totalGateInUnits;
@@ -10640,7 +10533,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
                         <td class="p-3 font-bold text-emerald-700">₱${Number(m.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
                     </tr>
-                `).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
+                `).join('') : '<tr><td colspan="6" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
             }
 
 			renderYardCharts({available: availableCount,reserved: reservedCount,damagedHold: damagedCount,pending: pendingCount,pendingGateOut: pendingGateOutCount,released: releasedCount});
@@ -11016,7 +10909,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 		
 		function canReviewClientQrSubmissions() {
-            if (isClientQrMode || !currentUser || currentUserRole === 'guest') return false;
+            if (currentUserRole === 'admin' && !isClientQrMode) return true;
+            if (isClientQrMode) return false;
             if (!['admin', 'yard_manager'].includes(currentUserRole)) {
                 alert(`⛔ RBAC Access Denied: Only an Administrator or Yard Manager can accept or reject Pending Client QR Submissions.`);
                 return false;
@@ -11066,10 +10960,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         ? formatIsoToLocalDateTimeInput(req.eta_date)
                         : ((existingIdx >= 0 && yardDb.containers[existingIdx].etaDate) ? yardDb.containers[existingIdx].etaDate : ''),
                     gateInToD: req.gate_in_tod || (existingIdx >= 0 ? yardDb.containers[existingIdx].gateInToD : 'MORNING'),
-					remarks: req.remarks || (existingIdx >= 0 ? yardDb.containers[existingIdx].remarks : ''),
-                    photos: (existingIdx >= 0 && Array.isArray(yardDb.containers[existingIdx].photos) && yardDb.containers[existingIdx].photos.length > 0)
-                        ? yardDb.containers[existingIdx].photos
-                        : (Array.isArray(req.photos) ? req.photos : [])
+                    remarks: req.remarks || (existingIdx >= 0 ? yardDb.containers[existingIdx].remarks : ''),
+                    photos: (existingIdx >= 0 && Array.isArray(yardDb.containers[existingIdx].photos)) ? yardDb.containers[existingIdx].photos : []
                 };
 
 				if (existingIdx >= 0) {
@@ -11078,15 +10970,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     yardDb.containers.unshift(mergedContainer);
                 }
 
-				if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-                const targetInMs = mergedContainer.date ? new Date(mergedContainer.date).getTime() : NaN;
-                const hasGateInMov = yardDb.movements.some(m => {
-                    if (String(m.kind || '').toUpperCase() !== 'GATE-IN' ||
-                        String(m.container || '').trim().toUpperCase() !== containerNo) return false;
-                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                    if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
-                    return true;
-                });
+                if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+                const hasGateInMov = yardDb.movements.some(
+                    m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
+                         String(m.container || '').trim().toUpperCase() === containerNo
+                );
                 if (!hasGateInMov) {
                     const gateInMovRecord = {
                         date: mergedContainer.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
@@ -11230,7 +11118,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (typeof renderYardReports === 'function') renderYardReports();
             populateYardOutContainerDropdown();
 
-			if (isGateIn) {
+            if (isGateIn) {
                 const acceptedRec = (yardDb.containers || []).find(
                     c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
                 );
@@ -11238,14 +11126,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 await saveCloudData();
             } else {
                 const releasedRec = (yardDb.containers || []).find(
-                    c => String(c.number || '').trim().toUpperCase() === containerNo &&
-                         c.status === 'Released' &&
-                         formatIsoToLocalDateTimeInput(c.gateOutDate) === gateOutDateStr
-                ) || (yardDb.containers || []).find(
                     c => String(c.number || '').trim().toUpperCase() === containerNo && c.status === 'Released'
                 );
                 if (releasedRec) await syncYardContainerToSupabase(releasedRec);
-                await removeGateNotificationsByContainer(containerNo, 'GATE_OUT');
                 await saveCloudData();
             }
 			
@@ -11260,8 +11143,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-			setTimeout(() => { void fetchClientGateNotifications(); }, 250);
-            showSkymoverNotice(`Accepted ${containerNo} from Client QR queue.`, 'success');
+            void fetchClientGateNotifications();
+            showSkymoverNotice(`Accepted ${escapeHtml(containerNo)} from Client QR queue.`, 'success');
         }
 
 		async function rejectClientGateNotification(idx) {
@@ -11299,8 +11182,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-			void fetchClientGateNotifications();
-            showSkymoverNotice(`Rejected Client QR submission for ${rejectedNo || 'container'}.`, 'warning');
+            void fetchClientGateNotifications();
+            showSkymoverNotice(`Rejected Client QR submission for ${escapeHtml(rejectedNo || 'container')}.`, 'warning');
         }
 		
 		function highlightInventorySearchTerm(text, query) {
@@ -11545,8 +11428,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <td class="p-3 font-semibold text-slate-800">${rawSearchText ? highlightInventorySearchTerm(equipLabel, rawSearchText) : escapeHtml(equipLabel)}</td>
                         <td class="p-3"><span class="pill ${escapeHtml(badgeClass)}">${highlightInventorySearchTerm(c.status, rawSearchText)}</span>${conditionHtml}</td>
                         <td class="p-3 font-mono text-xs">${highlightInventorySearchTerm(locationLabel, rawSearchText)}</td>
-						<td class="p-3 font-mono text-[11px]">${(() => { if (!c.date) return '—'; const d = new Date(c.date); return Number.isNaN(d.getTime()) ? escapeHtml(c.date) : highlightInventorySearchTerm(d.toLocaleString(), rawSearchText); })()}</td>
-                        <td class="p-3 font-mono text-[11px]">${(() => { if (!c.gateOutDate) return 'Active'; const d = new Date(c.gateOutDate); return Number.isNaN(d.getTime()) ? escapeHtml(c.gateOutDate) : highlightInventorySearchTerm(d.toLocaleString(), rawSearchText); })()}</td>
+						<td class="p-3 font-mono text-[11px]">${c.date ? highlightInventorySearchTerm(new Date(c.date).toLocaleString(), rawSearchText) : '—'}</td>
+                        <td class="p-3 font-mono text-[11px]">${c.gateOutDate ? highlightInventorySearchTerm(new Date(c.gateOutDate).toLocaleString(), rawSearchText) : 'Active'}</td>
                         <td class="p-3 font-mono text-[11px]">In: ₱${Number(c.vanInAmount || 0)} (${highlightInventorySearchTerm(c.vanInStats || 'PAID', rawSearchText)})<br>Out: ₱${Number(c.vanOutAmount || 0)}</td>
                         <td class="p-3 text-right space-x-1">${actionsHtml}</td>
                     </tr>
@@ -11564,43 +11447,23 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-            if (confirm(`Are you sure you want to permanently delete container ${target.number || ''}, its Recent Yard Movement logs, and its attached photos from ${STORAGE_BUCKET_NAME}?`)) {
+            if (confirm(`Are you sure you want to permanently delete container ${target.number}, its Recent Yard Movement logs, and its attached photos from ${STORAGE_BUCKET_NAME}?`)) {
                 await removeRecordAttachmentsFromStorage(target);
-				const targetContainerNo = (target.number || '').trim().toUpperCase();
-                const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
-                const targetOutMs = target.gateOutDate ? new Date(target.gateOutDate).getTime() : NaN;
-                const isSameCycleMovement = (m) => {
-                    if (!m || (m.container || '').trim().toUpperCase() !== targetContainerNo) return false;
-                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                    if (isNaN(targetInMs) || isNaN(mMs)) return true;
-                    if (!isNaN(targetOutMs)) {
-                        return mMs >= targetInMs - 60000 && mMs <= targetOutMs + 60000;
-                    }
-                    return mMs >= targetInMs - 60000;
-                };
-                const matchingMovements = (yardDb.movements || []).filter(isSameCycleMovement);
+                const targetContainerNo = (target.number || '').trim().toUpperCase();
+                const matchingMovements = (yardDb.movements || []).filter(m => (m.container || '').trim().toUpperCase() === targetContainerNo);
                 for (const mov of matchingMovements) await removeRecordAttachmentsFromStorage(mov);
 
                 if (supabaseClient) {
                     try {
                         if (target.id) await supabaseClient.from('yard_containers').delete().eq('id', target.id);
                         else if (target.number) await supabaseClient.from('yard_containers').delete().eq('container_number', target.number);
-                        for (const mov of matchingMovements) {
-                            if (mov.id) {
-                                await supabaseClient.from('yard_movements').delete().eq('id', mov.id);
-                            } else if (targetContainerNo && mov.date) {
-                                await supabaseClient.from('yard_movements')
-                                    .delete()
-                                    .eq('container_number', targetContainerNo)
-                                    .eq('movement_date', new Date(mov.date).toISOString());
-                            }
-                        }
+                        if (targetContainerNo) await supabaseClient.from('yard_movements').delete().eq('container_number', targetContainerNo);
                     } catch (err) {}
                 }
 
-                yardDb.containers.splice(idx, 1);
+				yardDb.containers.splice(idx, 1);
                 if (Array.isArray(yardDb.movements) && targetContainerNo) {
-                    yardDb.movements = yardDb.movements.filter(m => !isSameCycleMovement(m));
+                    yardDb.movements = yardDb.movements.filter(m => (m.container || '').trim().toUpperCase() !== targetContainerNo);
                 }
 
                 await saveCloudData();
@@ -11618,25 +11481,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
             if (!requireYardOperationExecution("record or update container Gate-In")) return;
 
-			const form = document.getElementById('yardGateInForm');
-            if (!form) return;
+            const form = document.getElementById('yardGateInForm');
             const submitBtn = document.getElementById('saveGateInSubmitBtn') || form.querySelector('button[type="submit"]');
-			const formData = new FormData(form);
+            const formData = new FormData(form);
             const containerNo = formData.get('number').trim().toUpperCase();
 			const equipmentVal = (formData.get('equipment') || document.getElementById('gateInEquipment')?.value || '').trim();
-
-            const rawVanIn = formData.get('vanInAmount');
-            const parsedVanIn = rawVanIn === null || String(rawVanIn).trim() === '' ? 0 : parseFloat(rawVanIn);
-            if (!isClientQrMode && (!Number.isFinite(parsedVanIn) || parsedVanIn < 0)) {
-                alert('⚠️ Please enter a valid non-negative Van In Amount.');
-                return;
-            }
-            const gateInDateVal = String(formData.get('date') || '').trim();
-            const etaDateVal = String(formData.get('etaDate') || '').trim();
-            if (!isClientQrMode && (!gateInDateVal || !etaDateVal || Number.isNaN(new Date(gateInDateVal).getTime()) || Number.isNaN(new Date(etaDateVal).getTime()))) {
-                alert('⚠️ Please enter valid Gate-In and ETA dates/times.');
-                return;
-            }
 
             // CLIENT SELF-SERVICE PORTAL: DIRECT SAVE TO SUPABASE FOR IMMEDIATE YARD PERSONNEL REVIEW
 			if (isClientQrMode) {
@@ -11825,10 +11674,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            }
 			            safeLocalStorageSet(YARD_KEY, yardDb);
 
-						clearGateInFormAndPhotos();
-			            showSkymoverNotice(`Gate-In request (${containerNo}) submitted for Yard Personnel review.`, 'success');
+			            clearGateInFormAndPhotos();
+			            showSkymoverNotice(`Gate-In request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
 			        } catch (err) {
-			            showSkymoverNotice(`Failed to submit Gate-In request: ${err.message || err}`, 'error');
+			            showSkymoverNotice(`Failed to submit Gate-In request: ${escapeHtml(err.message || err)}`, 'error');
 			        } finally {
 			            if (submitBtn) {
 			                submitBtn.disabled = false;
@@ -11875,11 +11724,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     bay: formData.get('bay'),
                     row: formData.get('row'),
                     tier: formData.get('tier'),
-					date: formData.get('date'),
+                    date: formData.get('date'),
                     etaDate: formData.get('etaDate'),
                     gateInToD: formData.get('gateInToD') || 'MORNING',
                     remarks: formData.get('remarks'),
-                    vanInAmount: parsedVanIn,
+                    vanInAmount: parseFloat(formData.get('vanInAmount')) || 0,
                     vanInStats: formData.get('vanInStats'),
                     photos: stagedGateInPhotos.length > 0 ? stagedGateInPhotos : (existing.photos || [])
                 };
@@ -11915,16 +11764,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     bay: formData.get('bay'),
                     row: formData.get('row'),
                     tier: formData.get('tier'),
-					date: formData.get('date'),
+                    date: formData.get('date'),
                     etaDate: formData.get('etaDate'),
                     gateInToD: formData.get('gateInToD') || 'MORNING',
                     remarks: formData.get('remarks'),
-                    vanInAmount: parsedVanIn,
+                    vanInAmount: parseFloat(formData.get('vanInAmount')) || 0,
                     vanInStats: formData.get('vanInStats'),
                     vanOutAmount: 0,
                     photos: [...stagedGateInPhotos]
                 };
-				
+
                 yardDb.containers.unshift(containerData);
                 await syncYardContainerToSupabase(containerData);
 
@@ -12041,19 +11890,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-			function recalculateTotals() {
+        function recalculateTotals() {
             if (isClientQrMode) return;
             const containerNo = document.getElementById('yardOutContainer').value;
             const match = (yardDb.containers || []).find(c => c.number === containerNo && c.status !== 'Released');
-            if (!match || !match.date) {
-                const daysEl = document.getElementById('calcStorageDays');
-                const totalEl = document.getElementById('calcTotalAmount');
-                const noticeEl = document.getElementById('vanInDeductionNotice');
-                if (daysEl) daysEl.value = '0';
-                if (totalEl) totalEl.value = '0.00';
-                if (noticeEl) noticeEl.classList.add('hidden');
-                return;
-            }
+            if (!match || !match.date) return;
 
             const gateInTime = new Date(match.date).getTime();
 			const gateOutDateVal = document.getElementById('calcGateOutDate').value;
@@ -12095,8 +11936,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             if (!requireYardOperationExecution("confirm container Gate-Out")) return;
 
-			const form = document.getElementById('yardGateOutForm');
-            if (!form) return;
+            const form = document.getElementById('yardGateOutForm');
             const submitBtn = document.getElementById('confirmGateOutSubmitBtn') || form.querySelector('button[type="submit"]');
 
             // CLIENT SELF-SERVICE PORTAL: DIRECT SAVE TO SUPABASE FOR YARD PERSONNEL REVIEW
@@ -12201,13 +12041,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
 			            }
 
-						if (Array.isArray(yardDb.containers)) {
+			            if (Array.isArray(yardDb.containers)) {
 			                const matchedYardContainer = yardDb.containers.find(
 			                    c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
 			                );
 			                if (matchedYardContainer) {
 			                    matchedYardContainer.status = 'Pending Gate-Out';
-			                    delete matchedYardContainer.rejectedGateOut;
 			                    matchedYardContainer.releaseCustomer = customer;
 			                    matchedYardContainer.gateOutEquipment = equipment;
 			                    matchedYardContainer.etaPulloutDate = formatIsoToLocalDateTimeInput(etaPulloutDate);
@@ -12216,11 +12055,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            }
 			            safeLocalStorageSet(YARD_KEY, yardDb);
 
-						form.reset();
+			            form.reset();
 			            clearGateOutPhotos();
-			            showSkymoverNotice(`Gate-Out request (${containerNo}) submitted for Yard Personnel review.`, 'success');
+			            showSkymoverNotice(`Gate-Out request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
 			        } catch (err) {
-			            showSkymoverNotice(`Failed to submit Gate-Out request: ${err.message || err}`, 'error');
+			            showSkymoverNotice(`Failed to submit Gate-Out request: ${escapeHtml(err.message || err)}`, 'error');
 			        } finally {
 			            if (submitBtn) {
 			                submitBtn.disabled = false;
@@ -12242,32 +12081,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-			const formData = new FormData(form);
-            const gateOutDate = String(formData.get('date') || '').trim();
-            if (!gateOutDate || Number.isNaN(new Date(gateOutDate).getTime())) {
-                alert('⚠️ Please select a valid Gate-Out Date & Time.');
-                return;
-            }
+            const formData = new FormData(form);
+            const gateOutDate = formData.get('date');
 			const gateOutEquipment = (formData.get('equipment') || document.getElementById('gateOutEquipment')?.value || '').trim();
-            const etaPulloutDate = String(formData.get('etaPulloutDate') || '').trim();
+            const etaPulloutDate = formData.get('etaPulloutDate') || '';
             const gateOutToD = formData.get('gateOutToD') || 'MORNING';
-            const customer = String(formData.get('customer') || '').trim();
+            const customer = formData.get('customer') || '';
             const storageFeeType = formData.get('fee') || 'Dry Van';
-            const rawRate = formData.get('storageamount');
-            const storageRate = rawRate === null || String(rawRate).trim() === '' ? 300 : parseFloat(rawRate);
-            const rawVanOut = formData.get('vanOutAmount');
-            const vanOutAmount = rawVanOut === null || String(rawVanOut).trim() === '' ? 0 : parseFloat(rawVanOut);
+            const storageRate = parseFloat(formData.get('storageamount')) || 300;
+            const vanOutAmount = parseFloat(formData.get('vanOutAmount')) || 0;
             const totalAmount = parseFloat(formData.get('totalAmount')) || 0;
-            const storageDays = Math.max(1, parseInt(formData.get('storageDays'), 10) || 1);
-
-            if (!customer || !gateOutEquipment) {
-                alert('⚠️ Please fill in Release To / Customer and Equipment.');
-                return;
-            }
-            if (!Number.isFinite(storageRate) || storageRate < 0 || !Number.isFinite(vanOutAmount) || vanOutAmount < 0 || !Number.isFinite(totalAmount) || totalAmount < 0) {
-                alert('⚠️ Storage rate, Van Out amount, and Total amount must be valid non-negative numbers.');
-                return;
-            }
+            const storageDays = parseInt(formData.get('storageDays')) || 1;
             const eirRef = formData.get('eir');
             const remarks = formData.get('remarks') || '';
 
@@ -12468,8 +12292,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 showSkymoverNotice('Container record not found.', 'warning');
                 return;
             }
-			if (target.status !== 'Pending Gate-Out') {
-                showSkymoverNotice(`Container ${target.number || ''} is not in Pending Gate-Out status.`, 'warning');
+            if (target.status !== 'Pending Gate-Out') {
+                showSkymoverNotice(`Container ${escapeHtml(target.number || '')} is not in Pending Gate-Out status.`, 'warning');
                 return;
             }
 
@@ -12667,16 +12491,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             updatedSubmission.vanInStats = updatedVanInStats;
 
 			const cleanContainerNo = String(target.number || '').trim().toUpperCase();
-            const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
-            const targetOutMs = target.gateOutDate ? new Date(target.gateOutDate).getTime() : NaN;
             if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-            const matchedGateInMove = yardDb.movements.find(m => {
-                if (String(m.kind || '').trim().toUpperCase() !== 'GATE-IN' ||
-                    String(m.container || '').trim().toUpperCase() !== cleanContainerNo) return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
-                return true;
-            });
+            const matchedGateInMove = yardDb.movements.find(
+                m => String(m.kind || '').trim().toUpperCase() === 'GATE-IN' &&
+                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
+            );
             if (matchedGateInMove) {
                 matchedGateInMove.vanInAmount = updatedVanInAmt;
                 matchedGateInMove.vanInStats = updatedVanInStats;
@@ -12735,14 +12554,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 await insertYardMovementToSupabase(newGateInMove);
             }
 
-			if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
-            const matchedGateInRevIdx = yardDb.revenues.findIndex(r => {
-                if (String(r.container || '').trim().toUpperCase() !== cleanContainerNo ||
-                    !String(r.source || '').toLowerCase().includes('gate-in')) return false;
-                const rMs = r.date ? new Date(r.date).getTime() : NaN;
-                if (!isNaN(targetInMs) && !isNaN(rMs)) return Math.abs(rMs - targetInMs) <= 86400000;
-                return true;
-            });
+            if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+            const matchedGateInRevIdx = yardDb.revenues.findIndex(
+                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
+                     String(r.source || '').toLowerCase().includes('gate-in')
+            );
             const isVanInPaidWithAmount = updatedVanInAmt > 0 && String(updatedVanInStats).toUpperCase() === 'PAID';
             if (isVanInPaidWithAmount) {
                 if (matchedGateInRevIdx >= 0) {
@@ -12799,14 +12615,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     : updatedSubmission.remarks;
             }
 
-			const matchedGateOutMove = yardDb.movements.find(m => {
-                if (String(m.kind || '').trim().toUpperCase() !== 'GATE-OUT' ||
-                    String(m.container || '').trim().toUpperCase() !== cleanContainerNo) return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(targetOutMs) && !isNaN(mMs)) return Math.abs(mMs - targetOutMs) <= 60000;
-                if (!isNaN(targetInMs) && !isNaN(mMs)) return mMs >= targetInMs;
-                return true;
-            });
+            const matchedGateOutMove = yardDb.movements.find(
+                m => String(m.kind || '').trim().toUpperCase() === 'GATE-OUT' &&
+                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
+            );
             if (matchedGateOutMove) {
                 matchedGateOutMove.customer = updatedSubmission.customer;
                 matchedGateOutMove.plate = updatedSubmission.plate;
@@ -12868,16 +12680,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-			const subOutMs = updatedSubmission.gateOutDate ? new Date(updatedSubmission.gateOutDate).getTime() : NaN;
-            const matchedGateOutRevIdx = yardDb.revenues.findIndex(r => {
-                if (String(r.container || '').trim().toUpperCase() !== cleanContainerNo ||
-                    !String(r.source || '').toLowerCase().includes('gate-out')) return false;
-                const rMs = r.date ? new Date(r.date).getTime() : NaN;
-                const anchorOutMs = !isNaN(targetOutMs) ? targetOutMs : subOutMs;
-                if (!isNaN(anchorOutMs) && !isNaN(rMs)) return Math.abs(rMs - anchorOutMs) <= 86400000;
-                if (!isNaN(targetInMs) && !isNaN(rMs)) return rMs >= targetInMs - 60000;
-                return true;
-            });
+			const matchedGateOutRevIdx = yardDb.revenues.findIndex(
+                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
+                     String(r.source || '').toLowerCase().includes('gate-out')
+            );
             if (updatedSubmission.totalAmount > 0) {
                 if (matchedGateOutRevIdx >= 0) {
                     const existingOutRev = yardDb.revenues[matchedGateOutRevIdx];
@@ -13005,12 +12811,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             showSkymoverNotice(`Updated dispatcher Gate-Out submission for Container ${target.number}.`, 'success');
         }
 		
-		function openMergedContainerDetailsModal(index) {
-            if (isClientQrMode) return;
-            if (!currentUser || currentUserRole === 'guest' || currentUserRole === 'driver') {
-                alert('⛔ RBAC Access Denied: Your role cannot view container details.');
-                return;
-            }
+        function openMergedContainerDetailsModal(index) {
             const container = (yardDb.containers || [])[index];
             if (!container) {
                 showSkymoverNotice('Container record not found.', 'warning');
@@ -13021,32 +12822,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const content = document.getElementById('subModuleContent');
             if (!modal || !content) return;
 
-			const cleanNo = String(container.number || '').trim().toUpperCase();
+            const cleanNo = String(container.number || '').trim().toUpperCase();
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
-            const activeGateInMs = container.date ? new Date(container.date).getTime() : NaN;
-            const activeGateOutMs = container.gateOutDate ? new Date(container.gateOutDate).getTime() : NaN;
             const matchingMovements = movements.filter(
                 m => String(m.container || '').trim().toUpperCase() === cleanNo
             );
-            const gateInMove = matchingMovements.find(m => {
-                if (String(m.kind || '').toUpperCase() !== 'GATE-IN') return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
-                    return Math.abs(mMs - activeGateInMs) <= 60000;
-                }
-                return true;
-            }) || matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
-            const gateOutMove = matchingMovements.find(m => {
-                if (String(m.kind || '').toUpperCase() !== 'GATE-OUT') return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(activeGateOutMs) && !isNaN(mMs)) {
-                    return Math.abs(mMs - activeGateOutMs) <= 60000;
-                }
-                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
-                    return mMs >= activeGateInMs;
-                }
-                return true;
-            }) || null;
+            const gateInMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
+            const gateOutMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-OUT') || null;
             const pendingOut = container.pendingGateOut || {};
 
             const fmtDt = (val) => {
@@ -13194,19 +12976,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			modal.classList.remove('hidden');
         }
 
-		async function exportReleasedContainerPDF(index) {
-            if (isClientQrMode) return;
-            if (!currentUser || currentUserRole === 'guest' || currentUserRole === 'driver') {
-                alert('⛔ RBAC Access Denied: Your role cannot export container PDFs.');
-                return;
-            }
+        async function exportReleasedContainerPDF(index) {
             const container = (yardDb.containers || [])[index];
             if (!container) {
                 showSkymoverNotice('Container record not found.', 'warning');
                 return;
             }
-			if (container.status !== 'Released') {
-                showSkymoverNotice(`Container ${container.number || ''} is not tagged as Released.`, 'warning');
+            if (container.status !== 'Released') {
+                showSkymoverNotice(`Container ${escapeHtml(container.number || '')} is not tagged as Released.`, 'warning');
                 return;
             }
             if (typeof html2pdf === 'undefined') {
@@ -13221,33 +12998,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 exportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>PDF...';
             }
 
-			const cleanNo = String(container.number || '').trim().toUpperCase();
+            const cleanNo = String(container.number || '').trim().toUpperCase();
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
-            const activeGateInMs = container.date ? new Date(container.date).getTime() : NaN;
-            const activeGateOutMs = container.gateOutDate ? new Date(container.gateOutDate).getTime() : NaN;
             const matchingMovements = movements.filter(
                 m => String(m.container || '').trim().toUpperCase() === cleanNo
             );
-            const gateInMove = matchingMovements.find(m => {
-                if (String(m.kind || '').toUpperCase() !== 'GATE-IN') return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
-                    return Math.abs(mMs - activeGateInMs) <= 60000;
-                }
-                return true;
-            }) || matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
-            const gateOutMove = matchingMovements.find(m => {
-                if (String(m.kind || '').toUpperCase() !== 'GATE-OUT') return false;
-                const mMs = m.date ? new Date(m.date).getTime() : NaN;
-                if (!isNaN(activeGateOutMs) && !isNaN(mMs)) {
-                    return Math.abs(mMs - activeGateOutMs) <= 60000;
-                }
-                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
-                    return mMs >= activeGateInMs;
-                }
-                return true;
-            }) || null;
-			
+            const gateInMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
+            const gateOutMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-OUT') || null;
+
             const fmtDt = (val) => {
                 if (!val) return '—';
                 const d = new Date(val);
@@ -13406,40 +13164,22 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const isGateOutSource = String(revRow.source || '').toLowerCase().includes('gate-out');
             const preferredKind = isGateOutSource ? 'GATE-OUT' : 'GATE-IN';
 
-			const revMs = revRow.date ? new Date(revRow.date).getTime() : NaN;
-            const isWithinCycle = (inStr, outStr) => {
-                if (isNaN(revMs)) return true;
-                const inMs = inStr ? new Date(inStr).getTime() : NaN;
-                const outMs = outStr ? new Date(outStr).getTime() : NaN;
-                if (!isNaN(inMs) && !isNaN(outMs)) return revMs >= inMs - 60000 && revMs <= outMs + 60000;
-                if (!isNaN(inMs)) return revMs >= inMs - 60000;
-                return true;
-            };
-
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
             const matchedMovement =
                 movements.find(m =>
                     String(m.container || '').trim().toUpperCase() === revContainer &&
                     String(m.kind || '').toUpperCase() === preferredKind &&
-                    m.equipment &&
-                    (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
-                ) ||
-                movements.find(m =>
-                    String(m.container || '').trim().toUpperCase() === revContainer &&
-                    String(m.kind || '').toUpperCase() === preferredKind &&
                     m.equipment
                 ) ||
-				(revEir && revEir !== '—'
+                (revEir && revEir !== '—'
                     ? movements.find(m =>
                         String(m.eir || '').trim().toLowerCase() === revEir &&
-                        m.equipment &&
-                        (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
+                        m.equipment
                     )
                     : null) ||
                 movements.find(m =>
                     String(m.container || '').trim().toUpperCase() === revContainer &&
-                    m.equipment &&
-                    (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
+                    m.equipment
                 );
 
             if (matchedMovement && matchedMovement.equipment) {
@@ -13447,16 +13187,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
 
             const containers = Array.isArray(yardDb.containers) ? yardDb.containers : [];
-            const matchedContainer =
-                containers.find(c =>
-                    String(c.number || '').trim().toUpperCase() === revContainer &&
-                    (c.equipment || c.gateOutEquipment) &&
-                    isWithinCycle(c.date, c.gateOutDate)
-                ) ||
-                containers.find(c =>
-                    String(c.number || '').trim().toUpperCase() === revContainer &&
-                    (c.equipment || c.gateOutEquipment)
-                );
+            const matchedContainer = containers.find(c =>
+                String(c.number || '').trim().toUpperCase() === revContainer &&
+                (c.equipment || c.gateOutEquipment)
+            );
             if (matchedContainer) {
                 return String(matchedContainer.equipment || matchedContainer.gateOutEquipment || '').trim();
             }
@@ -13480,9 +13214,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 resolvedEquipment: typeof resolveRevenueEquipmentType === 'function' ? resolveRevenueEquipmentType(r) : (r.equipment || ''),
                 originalIdx: idx
             }));
-			const toLocalDay = (d) => formatIsoToLocalDateTimeInput(d).slice(0, 10);
-            if (dateFrom) revs = revs.filter(r => r.date && toLocalDay(r.date) >= dateFrom);
-            if (dateTo) revs = revs.filter(r => r.date && toLocalDay(r.date) <= dateTo);
+            if (dateFrom) revs = revs.filter(r => r.date && r.date.substring(0, 10) >= dateFrom);
+            if (dateTo) revs = revs.filter(r => r.date && r.date.substring(0, 10) <= dateTo);
             if (selectedEq) {
                 revs = revs.filter(r => String(r.resolvedEquipment || '').trim().toLowerCase() === selectedEq);
             }
@@ -13538,11 +13271,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const ctx = document.getElementById('monthlyTrendChart');
             if(!ctx) return;
             let monthlyMap = {};
-			(yardDb.revenues || []).forEach(r => {
+            (yardDb.revenues || []).forEach(r => {
                 if(!r.date) return;
-                const localDt = formatIsoToLocalDateTimeInput(r.date);
-                if(!localDt) return;
-                const mKey = localDt.substring(0, 7);
+                const mKey = r.date.substring(0, 7);
                 if(!monthlyMap[mKey]) monthlyMap[mKey] = { rev: 0, exp: 0 };
                 monthlyMap[mKey].rev += Number(r.amount || 0);
             });
@@ -13744,19 +13475,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 </div>
             `;
 
-			try {
-                await html2pdf().from(element).set({
-                    margin: 0.3,
-                    filename: `Skymover_Monthly_Statement_${selectedMonth}.pdf`,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, allowTaint: true },
-                    jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-                    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-                }).save();
-            } catch (err) {
-                console.error('downloadMonthlyStatementPDF error:', err);
-                alert('❌ Failed to download monthly PDF statement: ' + (err.message || err));
-            }
+            html2pdf().from(element).set({
+                margin: 0.35,
+                filename: `Skymover_Monthly_Statement_${selectedMonth}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true, allowTaint: true, scrollY: 0 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+                pagebreak: { mode: ['css', 'legacy'] }
+            }).save();
         }
 		
         async function handleYardExpenseSubmit(e) {
@@ -13765,25 +13491,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             const form = document.getElementById('yardExpenseForm');
             const formData = new FormData(form);
-			const parsedAmount = parseFloat(formData.get('amount'));
-            if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
-                alert('⚠️ Please enter a valid non-negative expense amount.');
-                return;
-            }
-			const cleanCategory = String(formData.get('category') || '').trim();
-            const cleanDesc = String(formData.get('description') || '').trim();
-            const cleanDate = String(formData.get('date') || '').trim();
-            if (!cleanCategory || !cleanDesc) {
-                alert('⚠️ Please select an Expense Category and enter a Description / Vendor.');
-                return;
-            }
-            if (!cleanDate || Number.isNaN(new Date(cleanDate).getTime())) {
-                alert('⚠️ Please enter a valid Expense Date & Time.');
-                return;
-            }
             const expenseRecord = {
-                category: cleanCategory, description: cleanDesc,
-                amount: parsedAmount, date: cleanDate
+                category: formData.get('category'), description: formData.get('description'),
+                amount: parseFloat(formData.get('amount')) || 0, date: formData.get('date')
             };
 
             if(!yardDb.expenses) yardDb.expenses = [];
@@ -13933,145 +13643,138 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 		
 		function exportYardCSV() { generateModuleExcelReport('Empty Container Inventory'); }
-		function exportRevenueCSV() {
+        function exportRevenueCSV() {
             if (!requireAdminExecution("export Yard Revenue CSV")) return;
+            const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
             const csvRows = [
                 ['Date / Time', 'Source Type', 'Container No.', 'Equipment', 'Reference / EIR', 'Amount (PHP)'],
                 ...(yardDb.revenues || []).map(r => [
-                    r.date || '',
-                    r.source || '',
-                    r.container || '',
-                    typeof resolveRevenueEquipmentType === 'function' ? resolveRevenueEquipmentType(r) : (r.equipment || ''),
-                    r.eir || '',
+                    esc(r.date || ''),
+                    esc(r.source || ''),
+                    esc(r.container || ''),
+                    esc(typeof resolveRevenueEquipmentType === 'function' ? resolveRevenueEquipmentType(r) : (r.equipment || '')),
+                    esc(r.eir || ''),
                     r.amount ?? 0
                 ])
             ];
-            downloadCsvFile(csvRows, "Skymover_Yard_Revenue_" + new Date().toISOString().slice(0, 10) + ".csv");
+            let link = document.createElement("a");
+            link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n")));
+            link.setAttribute("download", "Skymover_Yard_Revenue_" + new Date().toISOString().slice(0, 10) + ".csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         function exportExpensesCSV() {
             if (!requireAdminExecution("export Yard Expenses CSV")) return;
             const csvRows = [
                 ['Date / Time', 'Category', 'Description', 'Amount (PHP)'],
-                ...(yardDb.expenses || []).map(ex => [ex.date || '', ex.category || '', ex.description || '', ex.amount ?? 0])
+                ...(yardDb.expenses || []).map(ex => [ex.date, ex.category, `"${(ex.description || '').replace(/"/g, '""')}"`, ex.amount])
             ];
-            downloadCsvFile(csvRows, "Skymover_Yard_Expenses_" + new Date().toISOString().slice(0, 10) + ".csv");
+            let link = document.createElement("a");
+            link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n")));
+            link.setAttribute("download", "Skymover_Yard_Expenses_" + new Date().toISOString().slice(0,10) + ".csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         function exportYardMovements() {
             if (!requireAdminExecution("export Yard Movements CSV")) return;
-            const csvRows = [
+            const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
+			const csvRows = [
                 ['Date / Time', 'Movement', 'Container No.', 'Size', 'Type', 'Shipping Line', 'Trucking Name', 'Plate', 'Equipment', 'Driver', 'Release Customer', 'Storage Fee Type', 'Storage Rate/Day (PHP)', 'Storage Days', 'Van In Amount (PHP)', 'Van Out Amount (PHP)', 'Total Amount (PHP)', 'EIR / Ref', 'Time of Day', 'ETA Date', 'Remarks'],
                 ...(yardDb.movements || []).map(m => [
-                    m.date || '', m.kind || '', m.container || '', m.size || '', m.type || '',
-                    m.line || '', m.truckingName || '', m.plate || '', m.equipment || '', m.driver || '', m.customer || '',
-                    m.storageFeeType || '', m.storageRate ?? '', m.storageDays ?? '',
+                    esc(m.date || ''), esc(m.kind || ''), esc(m.container || ''), esc(m.size || ''), esc(m.type || ''),
+                    esc(m.line || ''), esc(m.truckingName || ''), esc(m.plate || ''), esc(m.equipment || ''), esc(m.driver || ''), esc(m.customer || ''),
+					
+                    esc(m.storageFeeType || ''), m.storageRate || '', m.storageDays || '',
                     m.vanInAmount !== undefined ? m.vanInAmount : (m.kind === 'GATE-IN' ? (m.amount || 0) : 0),
-                    m.vanOutAmount ?? 0, m.totalAmount ?? m.amount ?? 0, m.eir || '',
-                    m.gateInToD || m.gateOutToD || '', m.etaDate || m.etaPulloutDate || '', m.remarks || ''
+                    m.vanOutAmount || 0, m.totalAmount || m.amount || 0, esc(m.eir || ''),
+                    esc(m.gateInToD || m.gateOutToD || ''), esc(m.etaDate || m.etaPulloutDate || ''), esc(m.remarks || '')
                 ])
             ];
-            downloadCsvFile(csvRows, "Skymover_Yard_Movements_Full_" + new Date().toISOString().slice(0, 10) + ".csv");
+            let link = document.createElement("a");
+            link.setAttribute("href", encodeURI("data:text/csv;charset=utf-8," + csvRows.map(e => e.join(",")).join("\n")));
+            link.setAttribute("download", "Skymover_Yard_Movements_Full_" + new Date().toISOString().slice(0,10) + ".csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
-		function backupUnifiedEnterpriseData() {
-            if (isClientQrMode || !currentUser || !requireAdminExecution("download Unified Enterprise Backup")) return;
+        function backupUnifiedEnterpriseData() {
+            if (!requireAdminExecution("download Unified Enterprise Backup")) return;
             const unifiedData = { managementBackend: db, emptyYard: yardDb, exportedAt: new Date().toISOString() };
-            downloadJsonFile(unifiedData, "SKYMOVER_Unified_Enterprise_Backup_" + new Date().toISOString().slice(0, 10) + ".json");
+            const dlAnchorElem = document.createElement('a');
+            dlAnchorElem.setAttribute("href", "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(unifiedData, null, 2)));
+            dlAnchorElem.setAttribute("download", "SKYMOVER_Unified_Enterprise_Backup_" + new Date().toISOString().slice(0,10) + ".json");
+            document.body.appendChild(dlAnchorElem);
+            dlAnchorElem.click();
+            dlAnchorElem.remove();
         }
 
-		const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024; // 25 MB limit
+        async function restoreUnifiedEnterpriseData(event) {
+            if (!requireAdminExecution("restore Unified Enterprise Backup")) return;
+            const fileReader = new FileReader();
+            if(event.target.files && event.target.files[0]) {
+                fileReader.readAsText(event.target.files[0], "UTF-8");
+                fileReader.onload = async function(e) {
+                    try {
+                        const parsed = JSON.parse(e.target.result);
+						if (!parsed || typeof parsed !== 'object') {
+                            throw new Error('Invalid backup file structure.');
+                        }
 
-        function isPlainObject(val) {
-            return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
-        }
+                        if (parsed.managementBackend && typeof parsed.managementBackend === 'object') {
+                            const mb = parsed.managementBackend;
+                            db = {
+                                ...db,
+                                vehicles: Array.isArray(mb.vehicles) ? mb.vehicles : [],
+                                drivers: Array.isArray(mb.drivers) ? mb.drivers : [],
+                                fuelLogs: Array.isArray(mb.fuelLogs) ? mb.fuelLogs : [],
+                                maintenanceLogs: Array.isArray(mb.maintenanceLogs) ? mb.maintenanceLogs : [],
+                                dispatchLogs: Array.isArray(mb.dispatchLogs) ? mb.dispatchLogs : [],
+                                expenseLogs: Array.isArray(mb.expenseLogs) ? mb.expenseLogs : [],
+                                transshipments: Array.isArray(mb.transshipments) ? mb.transshipments : [],
+                                uploads: Array.isArray(mb.uploads) ? mb.uploads : [],
+                                smsLogs: Array.isArray(mb.smsLogs) ? mb.smsLogs : [],
+                                geofenceAlerts: Array.isArray(mb.geofenceAlerts) ? mb.geofenceAlerts : [],
+                                geofenceZones: Array.isArray(mb.geofenceZones) ? mb.geofenceZones : [],
+                                hubLocations: Array.isArray(mb.hubLocations) ? mb.hubLocations : [],
+                                reportTemplates: Array.isArray(mb.reportTemplates) ? mb.reportTemplates : [],
+                                systemUsers: Array.isArray(mb.systemUsers) ? mb.systemUsers : db.systemUsers
+                            };
+                        }
 
-		async function restoreUnifiedEnterpriseData(event) {
-            if (isClientQrMode || !currentUser || !requireAdminExecution("restore Unified Enterprise Backup")) return;
-            const file = event?.target?.files?.[0];
-            if (!file) return;
+                        if (parsed.emptyYard && typeof parsed.emptyYard === 'object') {
+                            const ey = parsed.emptyYard;
+                            yardDb = {
+                                containers: Array.isArray(ey.containers) ? ey.containers : [],
+                                movements: Array.isArray(ey.movements) ? ey.movements : [],
+                                revenues: Array.isArray(ey.revenues) ? ey.revenues : [],
+                                expenses: Array.isArray(ey.expenses) ? ey.expenses : []
+                            };
+                        }
 
-            if (file.size > MAX_BACKUP_FILE_BYTES) {
-                const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
-                if (event.target) event.target.value = '';
-                showSkymoverNotice(`Backup file too large (${sizeMb} MB). Maximum supported size is 25 MB.`, 'error');
-                return;
-            }
-
-			const fileReader = new FileReader();
-            fileReader.onerror = function() {
-                if (event.target) event.target.value = '';
-                showSkymoverNotice('Failed to read the selected backup file.', 'error');
-            };
-            fileReader.onload = async function(readEvent) {
-                try {
-                    const rawText = typeof readEvent.target?.result === 'string' ? readEvent.target.result : '';
-                    if (!rawText.trim()) {
-                        throw new Error('Backup file is empty.');
-                    }
-
-                    const parsed = JSON.parse(rawText);
-                    if (!isPlainObject(parsed)) {
-                        throw new Error('Backup root must be a JSON object.');
-                    }
-
-                    const hasBackend = isPlainObject(parsed.managementBackend);
-                    const hasYard = isPlainObject(parsed.emptyYard);
-                    if (!hasBackend && !hasYard) {
-                        throw new Error('Missing "managementBackend" or "emptyYard" data in backup.');
-                    }
-
-                    if (hasBackend) {
-                        const mb = parsed.managementBackend;
-                        db = {
-                            ...db,
-                            vehicles: Array.isArray(mb.vehicles) ? mb.vehicles : [],
-                            drivers: Array.isArray(mb.drivers) ? mb.drivers : [],
-                            fuelLogs: Array.isArray(mb.fuelLogs) ? mb.fuelLogs : [],
-                            maintenanceLogs: Array.isArray(mb.maintenanceLogs) ? mb.maintenanceLogs : [],
-                            dispatchLogs: Array.isArray(mb.dispatchLogs) ? mb.dispatchLogs : [],
-                            expenseLogs: Array.isArray(mb.expenseLogs) ? mb.expenseLogs : [],
-                            transshipments: Array.isArray(mb.transshipments) ? mb.transshipments : [],
-                            uploads: Array.isArray(mb.uploads) ? mb.uploads : [],
-                            smsLogs: Array.isArray(mb.smsLogs) ? mb.smsLogs : [],
-                            geofenceAlerts: Array.isArray(mb.geofenceAlerts) ? mb.geofenceAlerts : [],
-                            geofenceZones: Array.isArray(mb.geofenceZones) ? mb.geofenceZones : [],
-                            hubLocations: Array.isArray(mb.hubLocations) ? mb.hubLocations : [],
-                            reportTemplates: Array.isArray(mb.reportTemplates) ? mb.reportTemplates : [],
-                            systemUsers: Array.isArray(mb.systemUsers) ? mb.systemUsers : db.systemUsers
-                        };
-                    }
-
-                    if (hasYard) {
-                        const ey = parsed.emptyYard;
-                        yardDb = {
-                            containers: Array.isArray(ey.containers) ? ey.containers : [],
-                            movements: Array.isArray(ey.movements) ? ey.movements : [],
-                            revenues: Array.isArray(ey.revenues) ? ey.revenues : [],
-                            expenses: Array.isArray(ey.expenses) ? ey.expenses : []
-                        };
-                    }
-
-                    deduplicateAllCollections();
-                    await saveCloudData();
-                    refreshHubDatalist();
-                    refreshYard();
-                    refreshYardDashboard();
-                    renderYardRevenue();
-                    renderYardExpenses();
-                    renderYardReports();
-                    populateYardOutContainerDropdown();
-                    renderTransshipmentTable();
-                    if (typeof refreshDriverSmsInbox === 'function') refreshDriverSmsInbox();
-                    if (typeof renderDriverGeofenceAlerts === 'function') renderDriverGeofenceAlerts();
-                    if (event.target) event.target.value = '';
-                    showSkymoverNotice('Unified enterprise backup successfully restored and synced.', 'success');
-                } catch (err) {
-                    if (event.target) event.target.value = '';
-                    showSkymoverNotice(`Error restoring backup file: ${err.message || err}`, 'error');
+						deduplicateAllCollections();
+                        await saveCloudData();
+                        refreshHubDatalist();
+                        refreshYard();
+                        refreshYardDashboard();
+                        renderYardRevenue();
+                        renderYardExpenses();
+                        renderYardReports();
+						populateYardOutContainerDropdown();
+                        renderTransshipmentTable();
+                        if (typeof refreshDriverSmsInbox === 'function') refreshDriverSmsInbox();
+                        if (typeof renderDriverGeofenceAlerts === 'function') renderDriverGeofenceAlerts();
+						if (event.target) event.target.value = '';
+                        showSkymoverNotice('Unified enterprise backup successfully restored and synced.', 'success');
+                    } catch(err) {
+						showSkymoverNotice(`Error parsing backup file: ${escapeHtml(err.message || err)}`, 'error');
+					}
                 }
-            };
-            fileReader.readAsText(file, "UTF-8");
+            }
         }
 
         function renderTransshipmentTable() {
@@ -14094,30 +13797,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
             `).join('') : '<tr><td colspan="6" class="p-4 text-center text-slate-500">No transshipment orders posted.</td></tr>';
         }
 
-		function openNewTransshipmentModal() {
-            if (!['admin', 'dispatcher', 'yard_manager'].includes(currentUserRole)) {
-                alert('⛔ RBAC Access Denied: Only Admin, Dispatcher, or Yard Manager roles can post transshipment orders.');
-                return;
-            }
-            refreshHubDatalist();
-            document.getElementById('transModal').classList.remove('hidden');
-        }
+        function openNewTransshipmentModal() { refreshHubDatalist(); document.getElementById('transModal').classList.remove('hidden'); }
         function closeNewTransshipmentModal() { document.getElementById('transModal').classList.add('hidden'); }
 
-		async function handleTransSubmit(e) {
+        async function handleTransSubmit(e) {
             e.preventDefault();
-            if (isClientQrMode || !currentUser || !['admin', 'dispatcher', 'yard_manager'].includes(currentUserRole)) {
-                alert('⛔ RBAC Access Denied: Only Admin, Dispatcher, or Yard Manager roles can post transshipment orders.');
-                return;
-            }
-			const origin = document.getElementById('transOrigin').value.trim();
+            if (!requireAdminExecution("post a new transshipment order")) return;
+            const origin = document.getElementById('transOrigin').value.trim();
             const container = document.getElementById('transContainer').value.trim().toUpperCase();
-            const parsedCommission = parseFloat(document.getElementById('transCommission').value);
-            if (!Number.isFinite(parsedCommission) || parsedCommission < 0) {
-                alert('⚠️ Please enter a valid non-negative commission amount.');
-                return;
-            }
-            const commission = parsedCommission;
+            const commission = document.getElementById('transCommission').value;
+
             if(!db.transshipments) db.transshipments = [];
             if (db.transshipments.some(t => (t.container || '').trim().toUpperCase() === container && t.status !== 'Rejected')) {
                 alert(`⚠️ Duplicate Entry Blocked: Active transshipment order for container ${container} already exists.`);
