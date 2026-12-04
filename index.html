@@ -2800,11 +2800,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return db.hubLocations;
         }
 
-        function refreshHubDatalist() {
+		function refreshHubDatalist() {
             const datalist = document.getElementById('adminHubLocationsDatalist');
             if (!datalist) return;
             const hubs = getActiveHubLocations();
-            datalist.innerHTML = hubs.map(h => `<option value="${h.name}">${h.type || 'Hub'} (${h.lat}, ${h.lng})</option>`).join('');
+            datalist.innerHTML = hubs.map(h => `<option value="${escapeAttr(h.name)}">${escapeHtml(h.type || 'Hub')} (${escapeHtml(h.lat)}, ${escapeHtml(h.lng)})</option>`).join('');
         }
 
         function calculateDistanceKm(lat1, lon1, lat2, lon2) {
@@ -12146,10 +12146,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		                    const { data: existingRows, error: lookupErr } = await supabaseClient.rpc('client_qr_lookup_container', {
 		                        p_container_number: containerNo
 		                    });
-		                    if (!lookupErr && Array.isArray(existingRows) && existingRows.some(r => String(r.status || '').trim() === 'Pending Gate-Out')) {
-		                        showSkymoverNotice(`Duplicate Gate-Out blocked: Container ${escapeHtml(containerNo)} is already Pending Gate-Out.`, 'warning');
-		                        return;
-		                    }
+								if (!lookupErr && Array.isArray(existingRows) && existingRows.some(r => String(r.status || '').trim() === 'Pending Gate-Out')) {
+			                        showSkymoverNotice(`Duplicate Gate-Out blocked: Container ${containerNo} is already Pending Gate-Out.`, 'warning');
+			                        return;
+			                    }
 		                } catch (_) {}
 		            }
 		
