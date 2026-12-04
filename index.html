@@ -2628,7 +2628,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return keepNewest ? arr.slice(0, half) : arr.slice(-half);
         }
 
-        function buildCompactLocalCache(dataObj) {
+		function buildCompactLocalCache(dataObj) {
             const stripped = stripLargeBase64ForCache(dataObj);
             if (!stripped || typeof stripped !== 'object') return stripped;
 
@@ -2638,6 +2638,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
             if (Array.isArray(stripped.containers)) {
                 stripped.containers = stripped.containers.map(c => ({ ...c, photos: [], releasePhotos: [] }));
+            }
+            if (Array.isArray(stripped.revenues)) {
+                stripped.revenues = stripped.revenues.map(r => {
+                    const { dataUrl, localPreviewUrl, ...rest } = r || {};
+                    return rest;
+                });
             }
             return stripped;
         }
