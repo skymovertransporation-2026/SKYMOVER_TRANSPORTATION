@@ -11374,10 +11374,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				    const exportReleasedPdfBtn = `<button type="button" id="exportReleasedContainerPdfBtn_${idx}" onclick="exportReleasedContainerPDF(${idx})" class="bg-rose-600 hover:bg-rose-700 text-white px-2.5 py-1 rounded font-bold text-[10px] shadow"><i class="fa-solid fa-file-pdf mr-1"></i>Export PDF</button>`;
 				    actionsHtml = `${viewBtn} ${exportReleasedPdfBtn} <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
 				} else if (isPendingGateOut) {
+                    const adminEditStatusBtn = isAdmin
+                        ? `<button type="button" onclick="editPendingGateOutStatus(${idx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit Status</button>`
+                        : '';
                     actionsHtml = canAcceptPending
-                        ? `${viewBtn} <button onclick="acceptDispatcherGateOut(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>
+                        ? `${viewBtn} ${adminEditStatusBtn} <button onclick="acceptDispatcherGateOut(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>
                            <button onclick="rejectDispatcherGateOut(${idx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Reject</button>`
-                        : `${viewBtn} <span class="text-[10px] text-amber-700 font-semibold">Awaiting Yard Manager</span>`;
+                        : `${viewBtn} ${adminEditStatusBtn} <span class="text-[10px] text-amber-700 font-semibold">Awaiting Yard Manager</span>`;
 				} else if (canYardEdit) {
                     const acceptBtn = (isPending && canAcceptPending)
                         ? `<button onclick="acceptPendingContainerEntry(${idx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>`
@@ -12279,6 +12282,47 @@ Skymover Transport is not liable for charges incurred due to operational constra
             showSkymoverNotice(`Gate-Out for ${target.number} rejected and returned to Dispatcher for re-editing.`, 'warning');
         }
 
+		async function editPendingGateOutStatus(index) {
+            if (!requireAdminExecution("edit status of a Pending Gate-Out container")) return;
+            const containers = yardDb.containers || [];
+            const target = containers[index];
+            if (!target) {
+                showSkymoverNotice('Container record not found.', 'warning');
+                return;
+            }
+            if (target.status !== 'Pending Gate-Out') {
+                showSkymoverNotice(`Container ${escapeHtml(target.number || '')} is not in Pending Gate-Out status.`, 'warning');
+                return;
+            }
+
+            const allowedStatuses = ['Available', 'Reserved', 'Hold', 'Pending', 'Pending Gate-Out'];
+            const inputStatus = prompt(
+                `Update status for Container ${target.number} (currently Pending Gate-Out).\nAllowed statuses: ${allowedStatuses.join(', ')}`,
+                target.status
+            );
+            if (inputStatus === null) return;
+
+            const normalized = allowedStatuses.find(s => s.toLowerCase() === inputStatus.trim().toLowerCase());
+            if (!normalized) {
+                alert(`Invalid status "${inputStatus}". Allowed values: ${allowedStatuses.join(', ')}`);
+                return;
+            }
+
+            if (normalized !== 'Pending Gate-Out') {
+                delete target.pendingGateOut;
+            }
+            target.status = normalized;
+
+            refreshYard();
+            refreshYardDashboard();
+            if (typeof renderYardReports === 'function') renderYardReports();
+            populateYardOutContainerDropdown();
+
+            await syncYardContainerToSupabase(target);
+            await saveCloudData();
+            showSkymoverNotice(`Updated Container ${target.number} status to "${normalized}".`, 'success');
+        }
+		
         function openMergedContainerDetailsModal(index) {
             const container = (yardDb.containers || [])[index];
             if (!container) {
