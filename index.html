@@ -11603,16 +11603,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     } catch (err) {}
                 }
 
-                yardDb.containers.splice(idx, 1);
-                if (Array.isArray(yardDb.movements) && targetContainerNo) {
-                    yardDb.movements = yardDb.movements.filter(m => !isSameCycleMovement(m));
-                }
-
-                await saveCloudData();
-                refreshYard();
-                refreshYardDashboard();
-                renderYardReports();
+			yardDb.containers.splice(idx, 1);
+            if (Array.isArray(yardDb.movements) && targetContainerNo) {
+                yardDb.movements = yardDb.movements.filter(m => !isSameCycleMovement(m));
             }
+
+            await saveCloudData();
+            refreshYard();
+            refreshYardDashboard();
+            renderYardReports();
         }
 
 		async function handleYardGateIn(e) {
