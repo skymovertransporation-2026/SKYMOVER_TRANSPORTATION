@@ -3759,12 +3759,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
             db.systemUsers = deduplicateArrayByKey(db.systemUsers, u => `email:${(u.email || '').trim().toLowerCase()}`);
             db.transshipments = deduplicateArrayByKey(db.transshipments, t => `id:${(t.id || '').trim().toUpperCase()}`);
 
-            // Deduplicate active containers by ID or Container Number (prevents timezone-shifted duplicates)
+			// Deduplicate active containers by ID or Container Number (prevents timezone-shifted duplicates)
 			yardDb.containers = deduplicateArrayByKey(yardDb.containers, c => {
                 const num = (c.number || '').trim().toUpperCase();
                 if (c.status !== 'Released') return `active_cnt:${num}`;
+                if (c.id) return `id:${c.id}`;
+                const inDate = formatIsoToLocalDateTimeInput(c.date);
                 const relDate = formatIsoToLocalDateTimeInput(c.gateOutDate || c.date);
-                return c.id ? `id:${c.id}` : `rel_cnt:${num}_${relDate}`;
+                const eirKey = (c.eir || '').trim().toUpperCase();
+                return `rel_cnt:${num}_${inDate}_${relDate}_${eirKey}`;
             });
 			yardDb.movements = deduplicateArrayByKey(yardDb.movements, m => m.id ? `id:${m.id}` : `mov:${(m.kind || '').toUpperCase()}_${(m.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(m.date)}`);
             yardDb.revenues = deduplicateArrayByKey(yardDb.revenues, r => r.id ? `id:${r.id}` : `rev:${(r.source || '').trim()}_${(r.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(r.date)}_${Number(r.amount || 0)}`);
@@ -5990,11 +5993,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 csvRows = [
                     ['Container No.', 'Size', 'Type', 'Shipping Line', 'Trucking Name', 'Truck Plate No.', 'Driver Name', 'Equipment', 'EIR / Reference No.', 'Condition', 'Status', 'Block', 'Bay', 'Row', 'Tier', 'Gate-In Date & Time', 'ETA Arrival Date & Time', 'Gate-In Time of Day', 'Gate-Out Date & Time', 'ETA Pull-out Date & Time', 'Gate-Out Time of Day', 'Release Customer', 'Storage Fee Type', 'Storage Rate/Day (PHP)', 'Storage Days', 'Van In Amount (PHP)', 'Van In Payment Status', 'Van Out Amount (PHP)', 'Total Billed Amount (PHP)', 'Remarks', 'Gate-In Photos', 'Gate-Out Photos'],
                     ...(yardDb.containers || []).map(c => {
-                        const numUpper = (c.number || '').trim().toUpperCase();
+						const numUpper = (c.number || '').trim().toUpperCase();
                         const gateInRemark = (c.remarks || '').trim();
-                        const matchingOutMoves = gateOutMovements.filter(
-                            m => (m.container || '').trim().toUpperCase() === numUpper && (m.remarks || '').trim()
-                        );
+                        const cInMs = c.date ? new Date(c.date).getTime() : NaN;
+                        const cOutMs = c.gateOutDate ? new Date(c.gateOutDate).getTime() : NaN;
+                        const matchingOutMoves = gateOutMovements.filter(m => {
+                            if ((m.container || '').trim().toUpperCase() !== numUpper || !(m.remarks || '').trim()) return false;
+                            const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                            if (!isNaN(cOutMs) && !isNaN(mMs)) return Math.abs(mMs - cOutMs) <= 60000;
+                            if (!isNaN(cInMs) && !isNaN(mMs)) return mMs >= cInMs;
+                            return true;
+                        });
                         let combinedRemarks = gateInRemark;
                         matchingOutMoves.forEach(m => {
                             const outRem = (m.remarks || '').trim();
@@ -9091,20 +9100,30 @@ Skymover Transport is not liable for charges incurred due to operational constra
             renderYardReports();
         }
 
-		async function removeGateNotificationsByContainer(containerNo) {
+		async function removeGateNotificationsByContainer(containerNo, movementType = null) {
             const cleanNo = String(containerNo || '').trim().toUpperCase();
             if (!cleanNo) return;
+            const normType = movementType ? String(movementType).trim().toUpperCase().replace(/-/g, '_') : '';
 
-            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter(
-                r => String(r.container_number || '').trim().toUpperCase() !== cleanNo
-            );
+            const matchesTarget = (r) => {
+                if (String(r.container_number || '').trim().toUpperCase() !== cleanNo) return false;
+                if (!normType) return true;
+                const rType = String(r.movement_type || '').trim().toUpperCase().replace(/-/g, '_');
+                return rType === normType;
+            };
+
+            pendingClientGateNotifications = (pendingClientGateNotifications || []).filter(r => !matchesTarget(r));
 
             if (supabaseClient) {
                 try {
-                    await supabaseClient
+                    let delQuery = supabaseClient
                         .from('gate_notifications')
                         .delete()
                         .eq('container_number', cleanNo);
+                    if (normType) {
+                        delQuery = delQuery.eq('movement_type', normType);
+                    }
+                    await delQuery;
                 } catch (err) {
                     console.warn('gate_notifications cleanup by container notice:', err.message);
                 }
@@ -9139,10 +9158,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
             });
 
 			if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-            const hasGateInMov = yardDb.movements.some(
-                m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
-                     String(m.container || '').trim().toUpperCase() === cleanNo
-            );
+            const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
+            const hasGateInMov = yardDb.movements.some(m => {
+                if (String(m.kind || '').toUpperCase() !== 'GATE-IN' ||
+                    String(m.container || '').trim().toUpperCase() !== cleanNo) return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
+                return true;
+            });
             if (!hasGateInMov) {
                 const gateInMovRecord = {
                     date: target.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
@@ -9180,8 +9203,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (typeof renderYardReports === 'function') renderYardReports();
             populateYardOutContainerDropdown();
 
-            await syncYardContainerToSupabase(target);
-            await removeGateNotificationsByContainer(cleanNo);
+			await syncYardContainerToSupabase(target);
+            await removeGateNotificationsByContainer(cleanNo, 'GATE_IN');
             await saveCloudData();
             renderClientGateNotificationsTable();
             void fetchClientGateNotifications();
@@ -10120,8 +10143,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 </tr>
             `).join('') : '<tr><td colspan="8" class="p-4 text-center text-slate-500">No Gate-Out records found.</td></tr>';
 
-            const releaseMergedHtml = releasedContainers.length ? releasedContainers.map(c => {
-                const matchingOut = gateOutMovements.find(m => (m.container || '').toUpperCase() === (c.number || '').toUpperCase()) || {};
+			const releaseMergedHtml = releasedContainers.length ? releasedContainers.map(c => {
+                const cNum = (c.number || '').trim().toUpperCase();
+                const cInMs = c.date ? new Date(c.date).getTime() : NaN;
+                const cOutMs = c.gateOutDate ? new Date(c.gateOutDate).getTime() : NaN;
+                const matchingOut = gateOutMovements.find(m => {
+                    if ((m.container || '').trim().toUpperCase() !== cNum) return false;
+                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                    if (!isNaN(cOutMs) && !isNaN(mMs)) return Math.abs(mMs - cOutMs) <= 60000;
+                    if (!isNaN(cInMs) && !isNaN(mMs)) return mMs >= cInMs;
+                    return true;
+                }) || {};
                 const allPhotos = [...(c.photos || []), ...(c.releasePhotos || []), ...(matchingOut.photos || [])];
                 return `
                     <tr class="border-b font-medium text-slate-900 hover:bg-slate-50">
@@ -10485,27 +10517,43 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const gateInMoves = allMovements.filter(m => normalizeMoveKind(m.kind) === 'GATE-IN');
             const gateOutMoves = allMovements.filter(m => normalizeMoveKind(m.kind) === 'GATE-OUT');
 
-            const uniqueGateInContainers = new Set(
-                gateInMoves.map(m => (m.container || '').trim().toUpperCase()).filter(Boolean)
+			const gateInMoveKeys = new Set(
+                gateInMoves.map(m => {
+                    const num = (m.container || '').trim().toUpperCase();
+                    const dt = formatIsoToLocalDateTimeInput(m.date);
+                    return num ? `${num}__${dt}` : '';
+                }).filter(Boolean)
             );
-            // Include Gate-In containers from yard_containers if movement log wasn't inserted separately
-            containers.forEach(c => {
-                const num = (c.number || '').trim().toUpperCase();
-                if (num) uniqueGateInContainers.add(num);
-            });
-
-            const uniqueGateOutContainers = new Set(
-                gateOutMoves.map(m => (m.container || '').trim().toUpperCase()).filter(Boolean)
-            );
-            containers
-                .filter(c => c.status === 'Released')
-                .forEach(c => {
+            const containerCycleInKeys = new Set(
+                containers.map(c => {
                     const num = (c.number || '').trim().toUpperCase();
-                    if (num) uniqueGateOutContainers.add(num);
-                });
+                    const dt = formatIsoToLocalDateTimeInput(c.date);
+                    return num ? `${num}__${dt}` : '';
+                }).filter(Boolean)
+            );
+            const combinedGateInCycles = new Set([...gateInMoveKeys, ...containerCycleInKeys]);
 
-            const totalGateInUnits = Math.max(gateInMoves.length, uniqueGateInContainers.size);
-            const totalGateOutUnits = Math.max(gateOutMoves.length, uniqueGateOutContainers.size);
+            const gateOutMoveKeys = new Set(
+                gateOutMoves.map(m => {
+                    const num = (m.container || '').trim().toUpperCase();
+                    const dt = formatIsoToLocalDateTimeInput(m.date);
+                    return num ? `${num}__${dt}` : '';
+                }).filter(Boolean)
+            );
+            const containerCycleOutKeys = new Set(
+                containers
+                    .filter(c => c.status === 'Released')
+                    .map(c => {
+                        const num = (c.number || '').trim().toUpperCase();
+                        const dt = formatIsoToLocalDateTimeInput(c.gateOutDate || c.date);
+                        return num ? `${num}__${dt}` : '';
+                    })
+                    .filter(Boolean)
+            );
+            const combinedGateOutCycles = new Set([...gateOutMoveKeys, ...containerCycleOutKeys]);
+
+            const totalGateInUnits = Math.max(gateInMoves.length, combinedGateInCycles.size);
+            const totalGateOutUnits = Math.max(gateOutMoves.length, combinedGateOutCycles.size);
 
             if (document.getElementById('dashGateInCount')) {
                 document.getElementById('dashGateInCount').innerText = totalGateInUnits;
@@ -10970,11 +11018,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     yardDb.containers.unshift(mergedContainer);
                 }
 
-                if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-                const hasGateInMov = yardDb.movements.some(
-                    m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
-                         String(m.container || '').trim().toUpperCase() === containerNo
-                );
+				if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+                const targetInMs = mergedContainer.date ? new Date(mergedContainer.date).getTime() : NaN;
+                const hasGateInMov = yardDb.movements.some(m => {
+                    if (String(m.kind || '').toUpperCase() !== 'GATE-IN' ||
+                        String(m.container || '').trim().toUpperCase() !== containerNo) return false;
+                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                    if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
+                    return true;
+                });
                 if (!hasGateInMov) {
                     const gateInMovRecord = {
                         date: mergedContainer.date || formatIsoToLocalDateTimeInput(new Date().toISOString()),
@@ -11449,21 +11501,41 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             if (confirm(`Are you sure you want to permanently delete container ${target.number}, its Recent Yard Movement logs, and its attached photos from ${STORAGE_BUCKET_NAME}?`)) {
                 await removeRecordAttachmentsFromStorage(target);
-                const targetContainerNo = (target.number || '').trim().toUpperCase();
-                const matchingMovements = (yardDb.movements || []).filter(m => (m.container || '').trim().toUpperCase() === targetContainerNo);
+				const targetContainerNo = (target.number || '').trim().toUpperCase();
+                const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
+                const targetOutMs = target.gateOutDate ? new Date(target.gateOutDate).getTime() : NaN;
+                const isSameCycleMovement = (m) => {
+                    if (!m || (m.container || '').trim().toUpperCase() !== targetContainerNo) return false;
+                    const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                    if (isNaN(targetInMs) || isNaN(mMs)) return true;
+                    if (!isNaN(targetOutMs)) {
+                        return mMs >= targetInMs - 60000 && mMs <= targetOutMs + 60000;
+                    }
+                    return mMs >= targetInMs - 60000;
+                };
+                const matchingMovements = (yardDb.movements || []).filter(isSameCycleMovement);
                 for (const mov of matchingMovements) await removeRecordAttachmentsFromStorage(mov);
 
                 if (supabaseClient) {
                     try {
                         if (target.id) await supabaseClient.from('yard_containers').delete().eq('id', target.id);
                         else if (target.number) await supabaseClient.from('yard_containers').delete().eq('container_number', target.number);
-                        if (targetContainerNo) await supabaseClient.from('yard_movements').delete().eq('container_number', targetContainerNo);
+                        for (const mov of matchingMovements) {
+                            if (mov.id) {
+                                await supabaseClient.from('yard_movements').delete().eq('id', mov.id);
+                            } else if (targetContainerNo && mov.date) {
+                                await supabaseClient.from('yard_movements')
+                                    .delete()
+                                    .eq('container_number', targetContainerNo)
+                                    .eq('movement_date', new Date(mov.date).toISOString());
+                            }
+                        }
                     } catch (err) {}
                 }
 
-				yardDb.containers.splice(idx, 1);
+                yardDb.containers.splice(idx, 1);
                 if (Array.isArray(yardDb.movements) && targetContainerNo) {
-                    yardDb.movements = yardDb.movements.filter(m => (m.container || '').trim().toUpperCase() !== targetContainerNo);
+                    yardDb.movements = yardDb.movements.filter(m => !isSameCycleMovement(m));
                 }
 
                 await saveCloudData();
@@ -12491,11 +12563,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
             updatedSubmission.vanInStats = updatedVanInStats;
 
 			const cleanContainerNo = String(target.number || '').trim().toUpperCase();
+            const targetInMs = target.date ? new Date(target.date).getTime() : NaN;
+            const targetOutMs = target.gateOutDate ? new Date(target.gateOutDate).getTime() : NaN;
             if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
-            const matchedGateInMove = yardDb.movements.find(
-                m => String(m.kind || '').trim().toUpperCase() === 'GATE-IN' &&
-                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
-            );
+            const matchedGateInMove = yardDb.movements.find(m => {
+                if (String(m.kind || '').trim().toUpperCase() !== 'GATE-IN' ||
+                    String(m.container || '').trim().toUpperCase() !== cleanContainerNo) return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(targetInMs) && !isNaN(mMs)) return Math.abs(mMs - targetInMs) <= 60000;
+                return true;
+            });
             if (matchedGateInMove) {
                 matchedGateInMove.vanInAmount = updatedVanInAmt;
                 matchedGateInMove.vanInStats = updatedVanInStats;
@@ -12554,11 +12631,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 await insertYardMovementToSupabase(newGateInMove);
             }
 
-            if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
-            const matchedGateInRevIdx = yardDb.revenues.findIndex(
-                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
-                     String(r.source || '').toLowerCase().includes('gate-in')
-            );
+			if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+            const matchedGateInRevIdx = yardDb.revenues.findIndex(r => {
+                if (String(r.container || '').trim().toUpperCase() !== cleanContainerNo ||
+                    !String(r.source || '').toLowerCase().includes('gate-in')) return false;
+                const rMs = r.date ? new Date(r.date).getTime() : NaN;
+                if (!isNaN(targetInMs) && !isNaN(rMs)) return Math.abs(rMs - targetInMs) <= 86400000;
+                return true;
+            });
             const isVanInPaidWithAmount = updatedVanInAmt > 0 && String(updatedVanInStats).toUpperCase() === 'PAID';
             if (isVanInPaidWithAmount) {
                 if (matchedGateInRevIdx >= 0) {
@@ -12615,10 +12695,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     : updatedSubmission.remarks;
             }
 
-            const matchedGateOutMove = yardDb.movements.find(
-                m => String(m.kind || '').trim().toUpperCase() === 'GATE-OUT' &&
-                     String(m.container || '').trim().toUpperCase() === cleanContainerNo
-            );
+			const matchedGateOutMove = yardDb.movements.find(m => {
+                if (String(m.kind || '').trim().toUpperCase() !== 'GATE-OUT' ||
+                    String(m.container || '').trim().toUpperCase() !== cleanContainerNo) return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(targetOutMs) && !isNaN(mMs)) return Math.abs(mMs - targetOutMs) <= 60000;
+                if (!isNaN(targetInMs) && !isNaN(mMs)) return mMs >= targetInMs;
+                return true;
+            });
             if (matchedGateOutMove) {
                 matchedGateOutMove.customer = updatedSubmission.customer;
                 matchedGateOutMove.plate = updatedSubmission.plate;
@@ -12680,10 +12764,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-			const matchedGateOutRevIdx = yardDb.revenues.findIndex(
-                r => String(r.container || '').trim().toUpperCase() === cleanContainerNo &&
-                     String(r.source || '').toLowerCase().includes('gate-out')
-            );
+			const matchedGateOutRevIdx = yardDb.revenues.findIndex(r => {
+                if (String(r.container || '').trim().toUpperCase() !== cleanContainerNo ||
+                    !String(r.source || '').toLowerCase().includes('gate-out')) return false;
+                const rMs = r.date ? new Date(r.date).getTime() : NaN;
+                if (!isNaN(targetOutMs) && !isNaN(rMs)) return Math.abs(rMs - targetOutMs) <= 86400000;
+                if (!isNaN(targetInMs) && !isNaN(rMs)) return rMs >= targetInMs - 60000;
+                return true;
+            });
             if (updatedSubmission.totalAmount > 0) {
                 if (matchedGateOutRevIdx >= 0) {
                     const existingOutRev = yardDb.revenues[matchedGateOutRevIdx];
@@ -12822,13 +12910,32 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const content = document.getElementById('subModuleContent');
             if (!modal || !content) return;
 
-            const cleanNo = String(container.number || '').trim().toUpperCase();
+			const cleanNo = String(container.number || '').trim().toUpperCase();
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
+            const activeGateInMs = container.date ? new Date(container.date).getTime() : NaN;
+            const activeGateOutMs = container.gateOutDate ? new Date(container.gateOutDate).getTime() : NaN;
             const matchingMovements = movements.filter(
                 m => String(m.container || '').trim().toUpperCase() === cleanNo
             );
-            const gateInMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
-            const gateOutMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-OUT') || null;
+            const gateInMove = matchingMovements.find(m => {
+                if (String(m.kind || '').toUpperCase() !== 'GATE-IN') return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
+                    return Math.abs(mMs - activeGateInMs) <= 60000;
+                }
+                return true;
+            }) || matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
+            const gateOutMove = matchingMovements.find(m => {
+                if (String(m.kind || '').toUpperCase() !== 'GATE-OUT') return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(activeGateOutMs) && !isNaN(mMs)) {
+                    return Math.abs(mMs - activeGateOutMs) <= 60000;
+                }
+                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
+                    return mMs >= activeGateInMs;
+                }
+                return true;
+            }) || null;
             const pendingOut = container.pendingGateOut || {};
 
             const fmtDt = (val) => {
@@ -12998,14 +13105,33 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 exportBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>PDF...';
             }
 
-            const cleanNo = String(container.number || '').trim().toUpperCase();
+			const cleanNo = String(container.number || '').trim().toUpperCase();
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
+            const activeGateInMs = container.date ? new Date(container.date).getTime() : NaN;
+            const activeGateOutMs = container.gateOutDate ? new Date(container.gateOutDate).getTime() : NaN;
             const matchingMovements = movements.filter(
                 m => String(m.container || '').trim().toUpperCase() === cleanNo
             );
-            const gateInMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
-            const gateOutMove = matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-OUT') || null;
-
+            const gateInMove = matchingMovements.find(m => {
+                if (String(m.kind || '').toUpperCase() !== 'GATE-IN') return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
+                    return Math.abs(mMs - activeGateInMs) <= 60000;
+                }
+                return true;
+            }) || matchingMovements.find(m => String(m.kind || '').toUpperCase() === 'GATE-IN') || null;
+            const gateOutMove = matchingMovements.find(m => {
+                if (String(m.kind || '').toUpperCase() !== 'GATE-OUT') return false;
+                const mMs = m.date ? new Date(m.date).getTime() : NaN;
+                if (!isNaN(activeGateOutMs) && !isNaN(mMs)) {
+                    return Math.abs(mMs - activeGateOutMs) <= 60000;
+                }
+                if (!isNaN(activeGateInMs) && !isNaN(mMs)) {
+                    return mMs >= activeGateInMs;
+                }
+                return true;
+            }) || null;
+			
             const fmtDt = (val) => {
                 if (!val) return '—';
                 const d = new Date(val);
@@ -13164,22 +13290,40 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const isGateOutSource = String(revRow.source || '').toLowerCase().includes('gate-out');
             const preferredKind = isGateOutSource ? 'GATE-OUT' : 'GATE-IN';
 
+			const revMs = revRow.date ? new Date(revRow.date).getTime() : NaN;
+            const isWithinCycle = (inStr, outStr) => {
+                if (isNaN(revMs)) return true;
+                const inMs = inStr ? new Date(inStr).getTime() : NaN;
+                const outMs = outStr ? new Date(outStr).getTime() : NaN;
+                if (!isNaN(inMs) && !isNaN(outMs)) return revMs >= inMs - 60000 && revMs <= outMs + 60000;
+                if (!isNaN(inMs)) return revMs >= inMs - 60000;
+                return true;
+            };
+
             const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
             const matchedMovement =
                 movements.find(m =>
                     String(m.container || '').trim().toUpperCase() === revContainer &&
                     String(m.kind || '').toUpperCase() === preferredKind &&
+                    m.equipment &&
+                    (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
+                ) ||
+                movements.find(m =>
+                    String(m.container || '').trim().toUpperCase() === revContainer &&
+                    String(m.kind || '').toUpperCase() === preferredKind &&
                     m.equipment
                 ) ||
-                (revEir && revEir !== '—'
+				(revEir && revEir !== '—'
                     ? movements.find(m =>
                         String(m.eir || '').trim().toLowerCase() === revEir &&
-                        m.equipment
+                        m.equipment &&
+                        (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
                     )
                     : null) ||
                 movements.find(m =>
                     String(m.container || '').trim().toUpperCase() === revContainer &&
-                    m.equipment
+                    m.equipment &&
+                    (isNaN(revMs) || !m.date || Math.abs(new Date(m.date).getTime() - revMs) <= 86400000)
                 );
 
             if (matchedMovement && matchedMovement.equipment) {
@@ -13187,10 +13331,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
 
             const containers = Array.isArray(yardDb.containers) ? yardDb.containers : [];
-            const matchedContainer = containers.find(c =>
-                String(c.number || '').trim().toUpperCase() === revContainer &&
-                (c.equipment || c.gateOutEquipment)
-            );
+            const matchedContainer =
+                containers.find(c =>
+                    String(c.number || '').trim().toUpperCase() === revContainer &&
+                    (c.equipment || c.gateOutEquipment) &&
+                    isWithinCycle(c.date, c.gateOutDate)
+                ) ||
+                containers.find(c =>
+                    String(c.number || '').trim().toUpperCase() === revContainer &&
+                    (c.equipment || c.gateOutEquipment)
+                );
             if (matchedContainer) {
                 return String(matchedContainer.equipment || matchedContainer.gateOutEquipment || '').trim();
             }
