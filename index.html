@@ -13343,16 +13343,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 }).save();
-			} catch (err) {
-                console.warn('exportReleasedContainerPDF notice:', err?.message || err);
-                alert('❌ Unable to export Released Container PDF. Please try again.');
-            }
-                if (exportBtn) {
-                    exportBtn.disabled = false;
-                    exportBtn.innerHTML = origBtnHtml;
-                }
-            }
-        }
+		} catch (err) {
+             console.warn('exportReleasedContainerPDF notice:', err?.message || err);
+             alert('❌ Unable to export Released Container PDF. Please try again.');
+         } finally {
+             if (exportBtn) {
+                 exportBtn.disabled = false;
+                 exportBtn.innerHTML = origBtnHtml;
+             }
+         }
+     }
 			
 		function resolveRevenueEquipmentType(revRow) {
             if (!revRow) return '';
