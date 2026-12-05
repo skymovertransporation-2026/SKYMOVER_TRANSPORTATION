@@ -2681,11 +2681,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 }
 
-                try {
-                    localStorage.removeItem(key);
-                } catch (_) {}
-
-                console.warn(`localStorage still full for ${key}; continuing with in-memory & Supabase Cloud persistence.`);
+				console.warn(`localStorage still full for ${key}; continuing with in-memory & Supabase Cloud persistence.`);
                 return false;
             }
         }
@@ -10262,10 +10258,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             openExtractionReport();
         }
 
-		function buildVisualExtractionSectionsHtml(filterMode) {
+		function buildVisualExtractionSectionsHtml(filterMode, equipmentOverride = '') {
             const modalEqEl = document.getElementById('extractionEquipmentFilter');
             const reportsEqEl = document.getElementById('yardReportsEquipmentFilter');
             const rawEq = (
+                String(equipmentOverride || '').trim() ||
                 (modalEqEl && typeof modalEqEl.value === 'string' && modalEqEl.value.trim()) ||
                 (typeof currentExtractionEquipmentFilter === 'string' && currentExtractionEquipmentFilter.trim()) ||
                 (reportsEqEl && typeof reportsEqEl.value === 'string' && reportsEqEl.value.trim()) ||
@@ -10719,21 +10716,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
 
 			const recentBody = document.getElementById('yardRecentBody');
-            if (recentBody) {
-                const recent = (yardDb.movements || []).slice(0, 100);
-                recentBody.innerHTML = recent.length ? recent.map(m => `
-                    <tr class="border-b">
-                        <td class="p-3 font-mono text-[11px]">${m.date ? escapeHtml(new Date(m.date).toLocaleString()) : '—'}</td>
-                        <td class="p-3 font-bold ${m.kind === 'GATE-IN' ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
-                        <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
-                        <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
-						<td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
-                        <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
-                        <td class="p-3 font-bold text-emerald-700">₱${Number(m.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
-                    </tr>
-                `).join('') : '<tr><td colspan="6" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
-            }
-
+			if (recentBody) {
+			    const recent = (yardDb.movements || []).slice(0, 100);
+			    recentBody.innerHTML = recent.length ? recent.map(m => `
+			        <tr class="border-b">
+			            <td class="p-3 font-mono text-[11px]">${m.date ? escapeHtml(new Date(m.date).toLocaleString()) : '—'}</td>
+			            <td class="p-3 font-bold ${m.kind === 'GATE-IN' ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
+			            <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
+			            <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
+			            <td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
+			            <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
+			            <td class="p-3 font-bold text-emerald-700">₱${Number(m.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+			        </tr>
+			    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
+			}
 			renderYardCharts({available: availableCount,reserved: reservedCount,damagedHold: damagedCount,pending: pendingCount,pendingGateOut: pendingGateOutCount,released: releasedCount});
         }
 
@@ -11362,7 +11358,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
 
             void fetchClientGateNotifications();
-            showSkymoverNotice(`Accepted ${escapeHtml(containerNo)} from Client QR queue.`, 'success');
+            showSkymoverNotice(`Accepted ${containerNo} from Client QR queue.`, 'success');
         }
 
 		async function rejectClientGateNotification(idx) {
@@ -11749,33 +11745,33 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			        }
 			
 			        try {
-			            const requestPayload = {
-			                movement_type: 'GATE_IN',
-			                container_number: containerNo,
-			                size: formData.get('size'),
-			                container_type: formData.get('type') || 'Dry',
-			                shipping_line: formData.get('line'),
-			                trucking_name: (formData.get('truckingName') || '').trim(),
-			                truck_plate_number: (formData.get('plate') || '').trim().toUpperCase(),
-			                driver_name: (formData.get('driver') || '').trim(),
-							equipment: equipmentVal || null,
-			                eir_ref: (formData.get('eir') || '').trim(),
-			                condition: formData.get('condition') || 'Good',
-			                block: formData.get('block') || 'A',
-			                bay: formData.get('bay') || 'BAY-1',
-			                yard_row: formData.get('row') || 'GROUND',
-			                tier: formData.get('tier') || '1',
-			                gate_in_date: formData.get('date') ? new Date(formData.get('date')).toISOString() : null,
-			                eta_date: formData.get('etaDate') ? new Date(formData.get('etaDate')).toISOString() : null,
-			                gate_in_tod: formData.get('gateInToD') || 'MORNING',
-			                remarks: (formData.get('remarks') || '').trim(),
-			                van_in_amount: null,
-			                van_in_status: 'PENDING_REVIEW',
-							waiver_accepted: true,
-			                waiver_signature: waiverSignature,
-			                waiver_signed_at: signedAtIso,
-			                photos: [...stagedGateInPhotos]
-			            };
+					const requestPayload = {
+					                movement_type: 'GATE_IN',
+					                container_number: containerNo,
+					                size: formData.get('size'),
+					                container_type: formData.get('type') || 'Dry',
+					                shipping_line: formData.get('line'),
+					                trucking_name: (formData.get('truckingName') || '').trim(),
+					                truck_plate_number: (formData.get('plate') || '').trim().toUpperCase(),
+					                driver_name: (formData.get('driver') || '').trim(),
+									equipment: equipmentVal || null,
+					                eir_ref: (formData.get('eir') || '').trim(),
+					                condition: formData.get('condition') || 'Good',
+					                block: formData.get('block') || 'A',
+					                bay: formData.get('bay') || 'BAY-1',
+					                yard_row: formData.get('row') || 'GROUND',
+					                tier: formData.get('tier') || '1',
+					                gate_in_date: formData.get('date') ? new Date(formData.get('date')).toISOString() : null,
+					                eta_date: formData.get('etaDate') ? new Date(formData.get('etaDate')).toISOString() : null,
+					                gate_in_tod: formData.get('gateInToD') || 'MORNING',
+					                remarks: (formData.get('remarks') || '').trim(),
+					                van_in_amount: null,
+					                van_in_status: 'PENDING_REVIEW',
+									waiver_accepted: true,
+					                waiver_signature: waiverSignature,
+					                waiver_signed_at: signedAtIso,
+					                photos: [...stagedGateInPhotos]
+					            };
 			
 						const tempId = `local-qr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 			            const localQueueItem = {
