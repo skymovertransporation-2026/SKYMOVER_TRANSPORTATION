@@ -3440,10 +3440,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
             try {
                 isClientQrMode = detectClientQrMode();
                 initSkymoverAlertSystem();
-                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+				supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
                 updateSyncBadge('connected', 'Cloud DB & Storage Bucket Active');
-
-                loadYardSettingsFromSupabase();
 
                 if (isClientQrMode) {
                     applyClientQrModeUI();
@@ -3786,7 +3784,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
         }
 
-		function deduplicateAllCollections() {
+		function deduplicateAllCollections(force = false) {
+            const sig = [
+                db.vehicles?.length || 0, db.drivers?.length || 0, db.fuelLogs?.length || 0,
+                db.expenseLogs?.length || 0, db.hubLocations?.length || 0, db.systemUsers?.length || 0,
+                db.transshipments?.length || 0, yardDb.containers?.length || 0,
+                yardDb.movements?.length || 0, yardDb.revenues?.length || 0, yardDb.expenses?.length || 0
+            ].join('|');
+            if (!force && window.__skymoverLastDedupSig === sig) return;
+            window.__skymoverLastDedupSig = sig;
+
             db.vehicles = deduplicateArrayByKey(db.vehicles, v => `id:${(v.id || '').trim().toUpperCase()}`);
             db.drivers = deduplicateArrayByKey(db.drivers, d => `lic:${(d.driver_license_number || d.driver_license || d.license || d.driver_name || '').trim().toLowerCase()}`);
             db.fuelLogs = deduplicateArrayByKey(db.fuelLogs, f => {
@@ -3810,22 +3817,27 @@ Skymover Transport is not liable for charges incurred due to operational constra
             db.systemUsers = deduplicateArrayByKey(db.systemUsers, u => `email:${(u.email || '').trim().toLowerCase()}`);
             db.transshipments = deduplicateArrayByKey(db.transshipments, t => `id:${(t.id || '').trim().toUpperCase()}`);
 
-            // Deduplicate active containers by ID or Container Number (prevents timezone-shifted duplicates)
-			yardDb.containers = deduplicateArrayByKey(yardDb.containers, c => {
+			const quickDateKey = (val) => {
+                if (!val) return '';
+                const s = String(val).trim();
+                return s.length >= 16 && s[10] === 'T' ? s.slice(0, 16) : s.slice(0, 19);
+            };
+
+            yardDb.containers = deduplicateArrayByKey(yardDb.containers, c => {
                 const num = (c.number || '').trim().toUpperCase();
                 if (c.status !== 'Released') return `active_cnt:${num}`;
-                const relDate = formatIsoToLocalDateTimeInput(c.gateOutDate || c.date);
-                return c.id ? `id:${c.id}` : `rel_cnt:${num}_${relDate}`;
+                return c.id ? `id:${c.id}` : `rel_cnt:${num}_${quickDateKey(c.gateOutDate || c.date)}`;
             });
-			yardDb.movements = deduplicateArrayByKey(yardDb.movements, m => m.id ? `id:${m.id}` : `mov:${(m.kind || '').toUpperCase()}_${(m.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(m.date)}`);
-            yardDb.revenues = deduplicateArrayByKey(yardDb.revenues, r => r.id ? `id:${r.id}` : `rev:${(r.source || '').trim()}_${(r.container || '').trim().toUpperCase()}_${formatIsoToLocalDateTimeInput(r.date)}_${Number(r.amount || 0)}`);
+            yardDb.movements = deduplicateArrayByKey(yardDb.movements, m =>
+                m.id ? `id:${m.id}` : `mov:${(m.kind || '').toUpperCase()}_${(m.container || '').trim().toUpperCase()}_${quickDateKey(m.date)}`
+            );
+            yardDb.revenues = deduplicateArrayByKey(yardDb.revenues, r =>
+                r.id ? `id:${r.id}` : `rev:${(r.source || '').trim()}_${(r.container || '').trim().toUpperCase()}_${quickDateKey(r.date)}_${Number(r.amount || 0)}`
+            );
             yardDb.expenses = deduplicateArrayByKey(yardDb.expenses, ex => {
                 if (ex.id !== undefined && ex.id !== null) return `id:${ex.id}`;
                 const rawDate = String(ex.date || '').trim();
-                const parsedMs = rawDate ? new Date(rawDate).getTime() : NaN;
-                const dayKey = !isNaN(parsedMs)
-                    ? formatIsoToLocalDateTimeInput(new Date(parsedMs).toISOString()).slice(0, 10)
-                    : rawDate.slice(0, 10);
+                const dayKey = rawDate.length >= 10 ? rawDate.slice(0, 10) : '';
                 return `exp:${(ex.category || '').trim().toLowerCase()}_${(ex.description || '').trim().toLowerCase()}_${dayKey}_${Number(ex.amount || 0)}`;
             });
         }
@@ -3833,7 +3845,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		async function fetchCloudData() {
             if(!supabaseClient) return;
             try {
-                await loadYardSettingsFromSupabase();
+                void loadYardSettingsFromSupabase();
                 if (isClientQrMode) return;
 
                 const { data, error } = await supabaseClient.from('skymover_enterprise_db').select('*').eq('id', 1).single();
@@ -3879,7 +3891,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 refreshDriverSmsInbox();
                 renderDriverGeofenceAlerts();
 
-				await Promise.allSettled([
+				await new Promise(resolve => setTimeout(resolve, 120));
+
+                await Promise.allSettled([
                     fetchHubLocationsFromSupabase(true),
                     fetchVehiclesFromSupabase(true),
                     fetchDriversFromSupabase(true),
@@ -6195,8 +6209,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-        let db;
-        try { db = JSON.parse(localStorage.getItem('skymover_unified_db_v3')); } catch(e) { db = null; }
+		function parseLocalStorageJsonSafe(key, maxChars = 4_000_000) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw || raw.length > maxChars) return null;
+                return JSON.parse(raw);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        let db = parseLocalStorageJsonSafe('skymover_unified_db_v3');
         if (!db || typeof db !== 'object') {
             db = {
                 vehicles: [],
@@ -7437,25 +7460,36 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }).join('');
             }
 
-            const ctx = document.getElementById('expenseForecastChart');
+		const ctx = document.getElementById('expenseForecastChart');
             if (ctx) {
-                if (forecastChartInstance) forecastChartInstance.destroy();
-                forecastChartInstance = new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels: ['Fuel', 'Tolls', 'Maintenance', 'Yard Expenses'],
-                        datasets: [
-                            { label: 'Historical Baseline (₱)', data: [f.baseFuel, f.baseTolls, f.baseMaint, f.baseYard], backgroundColor: '#94a3b8', borderRadius: 6 },
-                            { label: `Projected (${horizonDays} Days, ${growthPct >= 0 ? '+' : ''}${growthPct}%) (₱)`, data: [f.projFuel, f.projTolls, f.projMaint, f.projYard], backgroundColor: '#4f46e5', borderRadius: 6 }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
-                        scales: { y: { beginAtZero: true } }
-                    }
-                });
+                const projLabel = `Projected (${horizonDays} Days, ${growthPct >= 0 ? '+' : ''}${growthPct}%) (₱)`;
+                const baseVals = [f.baseFuel, f.baseTolls, f.baseMaint, f.baseYard];
+                const projVals = [f.projFuel, f.projTolls, f.projMaint, f.projYard];
+
+                if (forecastChartInstance && forecastChartInstance.canvas === ctx) {
+                    forecastChartInstance.data.datasets[0].data = baseVals;
+                    forecastChartInstance.data.datasets[1].label = projLabel;
+                    forecastChartInstance.data.datasets[1].data = projVals;
+                    forecastChartInstance.update('none');
+                } else {
+                    if (forecastChartInstance) forecastChartInstance.destroy();
+                    forecastChartInstance = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: ['Fuel', 'Tolls', 'Maintenance', 'Yard Expenses'],
+                            datasets: [
+                                { label: 'Historical Baseline (₱)', data: baseVals, backgroundColor: '#94a3b8', borderRadius: 6 },
+                                { label: projLabel, data: projVals, backgroundColor: '#4f46e5', borderRadius: 6 }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
+                            scales: { y: { beginAtZero: true } }
+                        }
+                    });
+                }
             }
         }
 
@@ -10663,35 +10697,85 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             };
 
-            const pieCtx = document.getElementById('yardStatusPieChart');
+		const pieCtx = document.getElementById('yardStatusPieChart');
             if (pieCtx) {
                 pieCtx.style.cursor = 'pointer';
-                if (yardPieChartInstance) yardPieChartInstance.destroy();
-                yardPieChartInstance = new Chart(pieCtx, {
-                    type: 'doughnut',
-                    data: {
-                        labels,
-                        datasets: [{
-                            data: values,
-                            backgroundColor: colors,
-                            borderWidth: 2,
-                            borderColor: '#ffffff'
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        onHover: (event, elements) => {
-                            if (event?.native?.target) {
-                                event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-                            }
-                        },
-                        onClick: (event, elements) => handleStatusChartClick(event, elements, yardPieChartInstance),
-                        plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+                if (yardPieChartInstance && yardPieChartInstance.canvas === pieCtx) {
+                    const prev = yardPieChartInstance.data.datasets[0].data || [];
+                    const sameData = prev.length === values.length && prev.every((v, idx) => Number(v) === Number(values[idx]));
+                    if (!sameData) {
+                        yardPieChartInstance.data.labels = labels;
+                        yardPieChartInstance.data.datasets[0].data = values;
+                        yardPieChartInstance.update('none');
                     }
-                });
+                } else {
+                    if (yardPieChartInstance) yardPieChartInstance.destroy();
+                    yardPieChartInstance = new Chart(pieCtx, {
+                        type: 'doughnut',
+                        data: {
+                            labels,
+                            datasets: [{
+                                data: values,
+                                backgroundColor: colors,
+                                borderWidth: 2,
+                                borderColor: '#ffffff'
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            onHover: (event, elements) => {
+                                if (event?.native?.target) {
+                                    event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                                }
+                            },
+                            onClick: (event, elements) => handleStatusChartClick(event, elements, yardPieChartInstance),
+                            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }
+                        }
+                    });
+                }
             }
 
+            const barCtx = document.getElementById('yardStatusBarGraph');
+            if (barCtx) {
+                barCtx.style.cursor = 'pointer';
+                if (yardBarChartInstance && yardBarChartInstance.canvas === barCtx) {
+                    const prev = yardBarChartInstance.data.datasets[0].data || [];
+                    const sameData = prev.length === values.length && prev.every((v, idx) => Number(v) === Number(values[idx]));
+                    if (!sameData) {
+                        yardBarChartInstance.data.labels = labels;
+                        yardBarChartInstance.data.datasets[0].data = values;
+                        yardBarChartInstance.update('none');
+                    }
+                } else {
+                    if (yardBarChartInstance) yardBarChartInstance.destroy();
+                    yardBarChartInstance = new Chart(barCtx, {
+                        type: 'bar',
+                        data: {
+                            labels,
+                            datasets: [{
+                                label: 'Container Units',
+                                data: values,
+                                backgroundColor: colors,
+                                borderRadius: 8
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            onHover: (event, elements) => {
+                                if (event?.native?.target) {
+                                    event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+                                }
+                            },
+                            onClick: (event, elements) => handleStatusChartClick(event, elements, yardBarChartInstance),
+                            plugins: { legend: { display: false } },
+                            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                        }
+                    });
+                }
+            }
+			
             const barCtx = document.getElementById('yardStatusBarGraph');
             if (barCtx) {
                 barCtx.style.cursor = 'pointer';
@@ -11284,7 +11368,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 		function renderYardInventory() {
             const tbody = document.getElementById('yardInventoryRows');
-            if (!tbody) return;
+            const invTab = document.getElementById('yardInventory');
+            if (!tbody || (invTab && invTab.classList.contains('hidden'))) return;
 			const searchEl = document.getElementById('yardSearchInput');
             const search = (searchEl && typeof searchEl.value === 'string' ? searchEl.value : '').toLowerCase();
 			const statusFilterEl = document.getElementById('yardInventoryStatusFilter');
@@ -13367,15 +13452,40 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const expData = sortedMonths.map(m => monthlyMap[m].exp);
             const netData = sortedMonths.map(m => monthlyMap[m].rev - monthlyMap[m].exp);
 
-            if(monthlyTrendChartInstance) monthlyTrendChartInstance.destroy();
+			const nextLabels = sortedMonths.length ? sortedMonths : ['No Data'];
+            const nextRev = sortedMonths.length ? revData : [0];
+            const nextExp = sortedMonths.length ? expData : [0];
+            const nextNet = sortedMonths.length ? netData : [0];
+
+            if (monthlyTrendChartInstance && monthlyTrendChartInstance.canvas === ctx) {
+                const curLabels = monthlyTrendChartInstance.data.labels || [];
+                const curRev = monthlyTrendChartInstance.data.datasets[0]?.data || [];
+                const curExp = monthlyTrendChartInstance.data.datasets[1]?.data || [];
+                const curNet = monthlyTrendChartInstance.data.datasets[2]?.data || [];
+                const unchanged =
+                    JSON.stringify(curLabels) === JSON.stringify(nextLabels) &&
+                    JSON.stringify(curRev) === JSON.stringify(nextRev) &&
+                    JSON.stringify(curExp) === JSON.stringify(nextExp) &&
+                    JSON.stringify(curNet) === JSON.stringify(nextNet);
+                if (unchanged) return;
+
+                monthlyTrendChartInstance.data.labels = nextLabels;
+                monthlyTrendChartInstance.data.datasets[0].data = nextRev;
+                monthlyTrendChartInstance.data.datasets[1].data = nextExp;
+                monthlyTrendChartInstance.data.datasets[2].data = nextNet;
+                monthlyTrendChartInstance.update('none');
+                return;
+            }
+
+            if (monthlyTrendChartInstance) monthlyTrendChartInstance.destroy();
             monthlyTrendChartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: sortedMonths.length ? sortedMonths : ['No Data'],
+                    labels: nextLabels,
                     datasets: [
-                        { label: 'Revenue (₱)', data: sortedMonths.length ? revData : [0], borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.3 },
-                        { label: 'Expenses (₱)', data: sortedMonths.length ? expData : [0], borderColor: '#f43f5e', backgroundColor: 'rgba(244, 63, 94, 0.1)', fill: true, tension: 0.3 },
-                        { label: 'Net Income (₱)', data: sortedMonths.length ? netData : [0], borderColor: '#0284c7', backgroundColor: 'rgba(2, 132, 199, 0.1)', fill: false, tension: 0.3 }
+                        { label: 'Revenue (₱)', data: nextRev, borderColor: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true, tension: 0.3 },
+                        { label: 'Expenses (₱)', data: nextExp, borderColor: '#f43f5e', backgroundColor: 'rgba(244, 63, 94, 0.1)', fill: true, tension: 0.3 },
+                        { label: 'Net Income (₱)', data: nextNet, borderColor: '#0284c7', backgroundColor: 'rgba(2, 132, 199, 0.1)', fill: false, tension: 0.3 }
                     ]
                 },
                 options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } }, scales: { y: { beginAtZero: true } } }
