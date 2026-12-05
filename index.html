@@ -3997,15 +3997,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
         function subscribeToRealtimeChanges() {
             if (!supabaseClient) return;
             try {
+			if (skymoverRealtimeChannel && (Date.now() - (window.__skymoverLastSubTs || 0) < 2000)) {
+                    return;
+                }
+                window.__skymoverLastSubTs = Date.now();
+
                 if (skymoverRealtimeChannel) {
                     supabaseClient.removeChannel(skymoverRealtimeChannel);
                     skymoverRealtimeChannel = null;
                 }
 
-				if (skymoverRealtimeChannel && (Date.now() - (window.__skymoverLastSubTs || 0) < 2000)) {
-                    return;
-                }
-                window.__skymoverLastSubTs = Date.now();
                 const channel = supabaseClient.channel('skymover-logitrack-live');
                 skymoverRealtimeChannel = channel;
 
