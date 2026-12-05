@@ -4239,8 +4239,24 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		let activeCloudSavePromise = null;
+        let queuedCloudSaveTimer = null;
+        let queuedCloudSaveResolvers = [];
 
-        async function saveCloudData() {
+        async function saveCloudData(debounceMs = 150) {
+            lastLocalSaveTimestamp = Date.now();
+
+            if (debounceMs > 0) {
+                return new Promise((resolve) => {
+                    queuedCloudSaveResolvers.push(resolve);
+                    clearTimeout(queuedCloudSaveTimer);
+                    queuedCloudSaveTimer = setTimeout(async () => {
+                        const batchResolvers = queuedCloudSaveResolvers.splice(0, queuedCloudSaveResolvers.length);
+                        const result = await saveCloudData(0);
+                        batchResolvers.forEach(fn => fn(result));
+                    }, debounceMs);
+                });
+            }
+
             if (activeCloudSavePromise) {
                 await activeCloudSavePromise.catch(() => {});
             }
@@ -4249,12 +4265,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             activeCloudSavePromise = (async () => {
                 try {
-                    deduplicateAllCollections();
+                    deduplicateAllCollections(true);
                     saveDB();
                     safeLocalStorageSet(YARD_KEY, yardDb);
-                    if (!isClientQrMode) {
-                        refreshYard();
-                    }
                     refreshHubDatalist();
 
                     if (supabaseClient && !isClientQrMode) {
@@ -4287,7 +4300,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             })();
 
-			try {
+            try {
                 await activeCloudSavePromise;
             } finally {
                 activeCloudSavePromise = null;
@@ -10736,7 +10749,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-            const barCtx = document.getElementById('yardStatusBarGraph');
+		const barCtx = document.getElementById('yardStatusBarGraph');
             if (barCtx) {
                 barCtx.style.cursor = 'pointer';
                 if (yardBarChartInstance && yardBarChartInstance.canvas === barCtx) {
@@ -10774,36 +10787,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         }
                     });
                 }
-            }
-			
-            const barCtx = document.getElementById('yardStatusBarGraph');
-            if (barCtx) {
-                barCtx.style.cursor = 'pointer';
-                if (yardBarChartInstance) yardBarChartInstance.destroy();
-                yardBarChartInstance = new Chart(barCtx, {
-                    type: 'bar',
-                    data: {
-                        labels,
-                        datasets: [{
-                            label: 'Container Units',
-                            data: values,
-                            backgroundColor: colors,
-                            borderRadius: 8
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        onHover: (event, elements) => {
-                            if (event?.native?.target) {
-                                event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-                            }
-                        },
-                        onClick: (event, elements) => handleStatusChartClick(event, elements, yardBarChartInstance),
-                        plugins: { legend: { display: false } },
-                        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-                    }
-                });
             }
         }
 
