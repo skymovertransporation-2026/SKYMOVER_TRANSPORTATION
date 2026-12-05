@@ -3480,19 +3480,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         return;
                     }
 
-                    currentUser = session.user;
+					currentUser = session.user;
                     currentUserEmail = currentUser.email || '';
-					currentUserRole = resolveUserRoleFromAuthUser(currentUser);
-
+                    currentUserRole = resolveUserRoleFromAuthUser(currentUser);
+                    window.__skymoverLastLoginTs = Date.now();
+					
                     const loginModal = document.getElementById('loginModal');
                     if (loginModal) loginModal.style.display = 'none';
 
-                    updateAuthUI(currentUser, currentUserRole);
+					updateAuthUI(currentUser, currentUserRole);
                     applyRbacPermissions(currentUserRole, true);
                     resetInactivityTimer();
 
-                    await fetchCloudData();
                     subscribeToRealtimeChanges();
+                    void fetchCloudData();
                 } else {
                     currentUser = null;
                     currentUserEmail = '';
@@ -3698,17 +3699,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     closeNewTransshipmentModal();
                     closeGeofenceSmsModal();
 
-                    if (submitBtn) { submitBtn.textContent = 'Syncing Records...'; }
-                    updateSyncBadge('syncing', 'Syncing Supabase Records...');
-                    await fetchCloudData();
-                    updateSyncBadge('connected', 'Cloud DB & Storage Bucket Active');
-
-                    recordUserActivityTimestamp();
+					recordUserActivityTimestamp();
                     updateAuthUI(currentUser, currentUserRole);
                     closeSkymoverLogin();
                     applyRbacPermissions(currentUserRole, false);
                     resetInactivityTimer();
-					subscribeToRealtimeChanges();
+                    subscribeToRealtimeChanges();
+
+                    updateSyncBadge('syncing', 'Syncing Supabase Records...');
+                    void fetchCloudData().then(() => {
+                        updateSyncBadge('connected', 'Cloud DB & Storage Bucket Active');
+                    });
                 }
             } catch(err) {
                 alert('Sign in failed: ' + err.message);
@@ -3864,24 +3865,33 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         revenues: Array.isArray(cloudYard.revenues) ? cloudYard.revenues : (yardDb.revenues || []),
                         expenses: Array.isArray(cloudYard.expenses) ? cloudYard.expenses : (yardDb.expenses || [])
                     };
-                } else if (!isClientQrMode) {
-                    await saveCloudData();
+				} else if (!isClientQrMode) {
+                    void saveCloudData();
                 }
 
+                // Render cached local data immediately so login feels instant
+                deduplicateAllCollections();
+                refreshHubDatalist();
+                refreshYard();
+                populateYardOutContainerDropdown();
+                renderTransshipmentTable();
+                refreshDriverSmsInbox();
+                renderDriverGeofenceAlerts();
+
 				await Promise.allSettled([
-                    fetchHubLocationsFromSupabase(),
-                    fetchVehiclesFromSupabase(),
-                    fetchDriversFromSupabase(),
-                    fetchFuelLogsFromSupabase(),
-                    fetchLogiTrackDataFromSupabase(),
-                    fetchDispatchLogsFromSupabase(),
-                    fetchFleetExpensesFromSupabase(),
-                    fetchYardExpensesFromSupabase(),
-                    fetchMaintenanceLogsFromSupabase(),
-                    fetchYardContainersFromSupabase(),
-                    fetchYardRevenuesFromSupabase(),
-                    fetchYardMovementsFromSupabase(),
-                    fetchClientGateNotifications()
+                    fetchHubLocationsFromSupabase(true),
+                    fetchVehiclesFromSupabase(true),
+                    fetchDriversFromSupabase(true),
+                    fetchFuelLogsFromSupabase(true),
+                    fetchLogiTrackDataFromSupabase(true),
+                    fetchDispatchLogsFromSupabase(true),
+                    fetchFleetExpensesFromSupabase(true),
+                    fetchYardExpensesFromSupabase(true),
+                    fetchMaintenanceLogsFromSupabase(true),
+                    fetchYardContainersFromSupabase(true),
+                    fetchYardRevenuesFromSupabase(true),
+                    fetchYardMovementsFromSupabase(true),
+                    fetchClientGateNotifications(true)
                 ]);
 
                 deduplicateAllCollections();
@@ -3988,22 +3998,24 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }
                 });
 
+				const isPostLoginQuietWindow = () => (Date.now() - window.__skymoverLastLoginTs) < 2500;
+
                 // 0b. Live Pending Client QR Submissions Listener
                 let gateNotifDebounceTimer = null;
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'gate_notifications' }, () => {
-                    if (isClientQrMode || isSavingCloudData) return;
+                    if (isClientQrMode || isSavingCloudData || isPostLoginQuietWindow()) return;
                     clearTimeout(gateNotifDebounceTimer);
                     gateNotifDebounceTimer = setTimeout(() => {
                         if (typeof fetchClientGateNotifications === 'function') {
                             fetchClientGateNotifications();
                         }
                         pulseRealtimeSyncStatus('Live Client QR Request');
-                    }, 200);
+                    }, 350);
                 });
 
                 // 1. Unified Enterprise DB Listener
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'skymover_enterprise_db' }, payload => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500)) {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) {
                         return;
                     }
                     if (payload && payload.new && payload.new.payload) {
@@ -4163,13 +4175,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 				let yardRealtimeDebounceTimer = null;
                 const scheduleRealtimeYardSync = () => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500)) return;
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500) || isPostLoginQuietWindow()) return;
                     clearTimeout(yardRealtimeDebounceTimer);
                     yardRealtimeDebounceTimer = setTimeout(async () => {
-                        await Promise.all([
-                            fetchYardContainersFromSupabase(),
-                            fetchYardMovementsFromSupabase(),
-                            fetchYardRevenuesFromSupabase()
+                        await Promise.allSettled([
+                            fetchYardContainersFromSupabase(true),
+                            fetchYardMovementsFromSupabase(true),
+                            fetchYardRevenuesFromSupabase(true)
                         ]);
                         deduplicateAllCollections();
                         refreshYard();
@@ -4177,7 +4189,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         renderYardReports();
                         renderYardRevenue();
                         populateYardOutContainerDropdown();
-                    }, 50);
+                    }, 250);
                 };
 
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData) fetchLogiTrackDataFromSupabase(); });
@@ -8640,7 +8652,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } catch (err) { return false; }
         }
 
-		async function fetchYardExpensesFromSupabase() {
+		async function fetchYardExpensesFromSupabase(skipRender = false) {
             if (!supabaseClient) return;
             try {
                 const { data, error } = await supabaseClient
@@ -8665,13 +8677,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         localEx => localEx && (localEx.id === undefined || localEx.id === null)
                     );
 
-                    yardDb.expenses = [...cloudYardExp, ...unsyncedLocal];
+					yardDb.expenses = [...cloudYardExp, ...unsyncedLocal];
                     deduplicateAllCollections();
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
 
-                renderYardExpenses();
-                renderYardRevenue();
+                if (!skipRender) {
+                    renderYardExpenses();
+                    renderYardRevenue();
+                }
             } catch (err) {}
         }
 
@@ -8887,7 +8901,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } catch (e) { return false; }
         }
 
-		async function fetchYardContainersFromSupabase() {
+		async function fetchYardContainersFromSupabase(skipRender = false) {
             if (!supabaseClient) return;
             try {
                 const { data, error } = await supabaseClient
@@ -8938,18 +8952,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     const cloudIds = new Set(cloudContainers.map(c => String(c.id)));
                     const remainingLocal = pendingLocalOnly.filter(l => !l.id || !cloudIds.has(String(l.id)));
 
-                    yardDb.containers = [...cloudContainers, ...remainingLocal];
+					yardDb.containers = [...cloudContainers, ...remainingLocal];
                     deduplicateAllCollections();
                     safeLocalStorageSet(YARD_KEY, yardDb);
-                    refreshYard();
-                    populateYardOutContainerDropdown();
+                    if (!skipRender) {
+                        refreshYard();
+                        populateYardOutContainerDropdown();
+                    }
                 }
             } catch (e) {
                 console.warn('fetchYardContainersFromSupabase notice:', e.message || e);
             }
         }
 
-		async function fetchYardRevenuesFromSupabase() {
+		async function fetchYardRevenuesFromSupabase(skipRender = false) {
             if (!supabaseClient) return;
             try {
                 const { data, error } = await supabaseClient
@@ -8973,13 +8989,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         localR => localR && (localR.id === undefined || localR.id === null)
                     );
 
-                    yardDb.revenues = [...cloudRevs, ...unsyncedLocal];
+					yardDb.revenues = [...cloudRevs, ...unsyncedLocal];
                     deduplicateAllCollections();
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
 
-                renderYardRevenue();
-                refreshYardDashboard();
+                if (!skipRender) {
+                    renderYardRevenue();
+                    refreshYardDashboard();
+                }
             } catch (e) {}
         }
 		
@@ -9004,7 +9022,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		async function fetchYardMovementsFromSupabase() {
+		async function fetchYardMovementsFromSupabase(skipRender = false) {
             if (!supabaseClient) return;
             try {
                 const { data, error } = await supabaseClient.from('yard_movements').select('*').order('movement_date', { ascending: false });
@@ -9027,10 +9045,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         etaPulloutDate: formatIsoToLocalDateTimeInput(m.eta_pullout_date),
                         remarks: m.remarks || '', photos: Array.isArray(m.photos) ? m.photos : []
                     }));
-                    yardDb.movements = mergeRecordsSafely(yardDb.movements, cloudMoves, m => m.id ? `id:${m.id}` : `key:${m.kind}_${m.container}_${m.date}`);
-					deduplicateAllCollections();
-                    refreshYardDashboard();
-                    renderYardReports();
+					yardDb.movements = mergeRecordsSafely(yardDb.movements, cloudMoves, m => m.id ? `id:${m.id}` : `key:${m.kind}_${m.container}_${m.date}`);
+                    deduplicateAllCollections();
+                    if (!skipRender) {
+                        refreshYardDashboard();
+                        renderYardReports();
+                    }
                 }
             } catch (e) {}
         }
@@ -9375,11 +9395,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
                     db.geofenceAlerts = mergeRecordsSafely(db.geofenceAlerts, cloudAlerts, a => a.id ? `id:${a.id}` : `msg:${a.message}_${a.time}`);
                 }
-            } catch (err) {}
+			} catch (err) {}
             const trackContainer = document.getElementById('geofenceAlertsContainer');
             if (trackContainer) renderGeofenceLogs(trackContainer);
-            renderDriverGeofenceAlerts();
-            renderConfiguredZones();
+            if (document.getElementById('driverGeofenceAlertsList') || document.getElementById('driverRecentAlertsList')) {
+                renderDriverGeofenceAlerts();
+            }
+            if (document.getElementById('configuredZonesList')) {
+                renderConfiguredZones();
+            }
         }
 
         async function insertGeofenceZoneToSupabase(zoneObj) {
@@ -10707,7 +10731,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
 
-        async function fetchClientGateNotifications() {
+        async function fetchClientGateNotifications(skipRender = false) {
             const tbody = document.getElementById('clientGateNotificationsBody');
             const badge = document.getElementById('clientQrPendingCountBadge');
             const panel = document.getElementById('yardClientRequestsPanel');
@@ -10759,9 +10783,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     rejected: totalRejected
                 };
 
-                if (badge) badge.textContent = String(pendingClientGateNotifications.length);
+				if (badge) badge.textContent = String(pendingClientGateNotifications.length);
                 renderClientGateNotificationsTable();
-                if (typeof refreshYardDashboard === 'function') {
+                if (!skipRender && typeof refreshYardDashboard === 'function') {
                     refreshYardDashboard();
                 }
             } catch (err) {
