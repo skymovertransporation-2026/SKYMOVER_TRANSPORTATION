@@ -3655,11 +3655,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-        window.openSkymoverLogin = function() {
+		function openSkymoverLogin() {
             if (isClientQrMode) return;
             const loginModal = document.getElementById('loginModal');
             if(loginModal) loginModal.style.display = 'flex';
-        };
+        }
+        window.openSkymoverLogin = openSkymoverLogin;
 
         function restoreLastActiveViewOrLanding() {
             const allowedViews = getRoleAllowedViews(currentUserRole);
