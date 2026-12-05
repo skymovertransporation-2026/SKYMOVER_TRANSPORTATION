@@ -2837,9 +2837,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 alert('✅ File uploaded and record successfully saved!');
                 return completeRecord;
 
-            } catch (err) {
-                console.error("Upload & Save Error:", err.message || err);
-                alert(`❌ Failed to upload file: ${err.message || err}`);
+			} catch (err) {
+                console.warn("Upload & Save notice:", err?.message || err);
+                alert(`❌ ${formatSupabaseUserError(err, 'upload and save attachment')}`);
                 return null;
             }
         }
@@ -3035,9 +3035,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 } else {
                     alert(`ℹ️ All ${skippedCount} default Philippine hubs are already present in your Hub Locations list.`);
                 }
-            } catch (err) {
-                console.error("Error loading default Philippine hubs:", err);
-                alert(`❌ Failed to load default hubs: ${err.message || err}`);
+			} catch (err) {
+                console.warn("Default Philippine hubs notice:", err?.message || err);
+                alert(`❌ ${formatSupabaseUserError(err, 'load default Philippine hubs')}`);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -3074,8 +3074,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     .getPublicUrl(filePath);
 
                 return publicUrlData.publicUrl || fileObj.dataUrl;
-            } catch (err) {
-                console.error("Storage upload exception:", err);
+			} catch (err) {
+                console.warn("Storage upload fallback notice:", err?.message || err);
                 return fileObj.dataUrl;
             }
         }
@@ -4351,8 +4351,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 document.body.appendChild(downloadAnchor);
                 downloadAnchor.click();
                 downloadAnchor.remove();
-            } catch (backupErr) {
-                console.error("Automated backup generation failed:", backupErr);
+				} catch (backupErr) {
+                console.warn("Automated backup generation notice:", backupErr?.message || backupErr);
                 if (!confirm("⚠️ Warning: Automated backup download failed. Do you still want to proceed with resetting Management Backend & Driver's Side records?")) {
                     return;
                 }
@@ -5316,9 +5316,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
 
                 alert(`✅ Trip status updated to "${newStatus}" for Unit ${targetTrip.unit || identity.unit_id} and synced to cloud dispatch logs.`);
-            } catch (err) {
-                console.error("Driver trip status update failed:", err);
-                alert(`❌ Could not update trip status: ${err.message || err}`);
+			} catch (err) {
+                console.warn("Driver trip status update notice:", err?.message || err);
+                alert(`❌ ${formatSupabaseUserError(err, 'update trip status')}`);
             } finally {
                 if (submitBtn) {
                     submitBtn.disabled = false;
@@ -5487,9 +5487,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
                 renderDriverGeofenceAlerts();
                 alert(`📡 GPS Geofence Alert submitted for Unit ${identity.unit_id}!\nLocation: ${distSummary}`);
-            } catch (err) {
-                console.error("Driver geofence alert submission failed:", err);
-                alert(`❌ Failed to submit GPS geofence alert: ${err.message || err}`);
+			} catch (err) {
+                console.warn("Driver geofence alert submission notice:", err?.message || err);
+                alert(`❌ ${formatSupabaseUserError(err, 'submit GPS geofence alert')}`);
             } finally {
                 if (alertBtn) {
                     alertBtn.disabled = false;
@@ -7016,10 +7016,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        alert(`✅ Successfully provisioned user account for ${email} with role [${role.toUpperCase()}].`);
 		        closeSubModule();
 		        openSubModule('User Management');
-		    } catch (err) {
-		        console.error("User provisioning exception:", err);
-		        alert("Database Auth Notice: " + (err.message || err));
-		    } finally {
+			} catch (err) {
+                console.warn("User provisioning notice:", err?.message || err);
+                alert(`❌ ${formatSupabaseUserError(err, 'provision user account')}`);
+            } finally {
 		        if (submitBtn) {
 		            submitBtn.disabled = false;
 		            submitBtn.textContent = 'Create User Account';
