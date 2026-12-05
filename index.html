@@ -4216,7 +4216,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }, 250);
                 };
 
-				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
+				let auditRealtimeDebounceTimer = null;
+                const scheduleAuditTrailRefresh = () => {
+                    if (currentUserRole !== 'admin' || isClientQrMode) return;
+                    clearTimeout(auditRealtimeDebounceTimer);
+                    auditRealtimeDebounceTimer = setTimeout(() => {
+                        if (isSubModuleModalVisible('Audit Trail') && typeof loadAuditLogsModal === 'function') {
+                            void loadAuditLogsModal();
+                        }
+                        pulseRealtimeSyncStatus('Live Audit Log');
+                    }, 200);
+                };
+
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'fleet_expenses' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchFleetExpensesFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_expenses' }, () => {
                     if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
@@ -4230,6 +4242,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_movements' }, scheduleRealtimeYardSync);
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_locations' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchHubLocationsFromSupabase(); });
+                channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, scheduleAuditTrailRefresh);
+                channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'skymover_audit_logs' }, scheduleAuditTrailRefresh);
 
                 channel.subscribe((status, err) => {
                     if (status === 'SUBSCRIBED') {
@@ -6709,6 +6723,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
+			currentBackendModuleType = 'Audit Trail';
             const modal = document.getElementById('subModuleModal');
             const content = document.getElementById('subModuleContent');
             if (!modal || !content) return;
@@ -10208,8 +10223,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             dlAnchorElem.remove();
         }
 
-        function closeSubModule() { document.getElementById('subModuleModal').classList.add('hidden'); }
-
+		function closeSubModule() {
+            currentBackendModuleType = '';
+            document.getElementById('subModuleModal').classList.add('hidden');
+        }
+		
 		function syncEquipmentFilterValue(equipVal, source = 'both') {
             const cleanVal = String(equipVal ?? '').trim();
             currentExtractionEquipmentFilter = cleanVal;
