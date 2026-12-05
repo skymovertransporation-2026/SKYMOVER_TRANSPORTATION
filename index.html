@@ -96,7 +96,7 @@
         @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-sky-500 selection:text-white" onload="initSupabase()">
+<body style="background-color: #00A8E8;" class="text-slate-100 min-h-screen flex flex-col selection:bg-sky-500 selection:text-white" onload="initSupabase()">
 
     <!-- TOP NAVIGATION BAR -->
     <header id="mainTopHeader" class="w-full bg-slate-900/90 border-b border-slate-800 sticky top-0 z-40 px-6 py-3.5 flex justify-between items-center shadow-lg">
@@ -152,8 +152,11 @@
     <!-- MAIN VIEW CONTAINER -->
     <main class="flex-grow p-4 sm:p-8 max-w-7xl mx-auto w-full">
 
-        <!-- VIEW 1: LANDING HUB / PORTAL SELECTOR -->
+		<!-- VIEW 1: LANDING HUB / PORTAL SELECTOR -->
         <section id="viewLanding" class="space-y-8 animate-fadeIn">
+            <div style="background-color: #00A8E8; color: white; padding: 12px;">
+              Bright Turquoise Ornament Blue
+            </div>
             <div class="text-center max-w-2xl mx-auto pt-6">
                 <h2 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight mb-3" data-i18n="mainTitle">SKYMOVER TRANSPORTATION</h2>
                 <p class="text-xs sm:text-sm text-slate-300" data-i18n="mainSubtitle">Philippine Container Fleet & Empty Container Yard Management Platform</p>
@@ -380,10 +383,10 @@
             </div>
         </section>
 
-        <!-- VIEW 5: EMPTY CONTAINER YARD & REVENUE PLATFORM -->
+		<!-- VIEW 5: EMPTY CONTAINER YARD & REVENUE PLATFORM -->
         <section id="viewYard" class="hidden space-y-6">
             <!-- CLIENT QR WELCOME GREETING & INSTRUCTIONS BANNER (VISIBLE ONLY IN CLIENT QR MODE) -->
-            <div id="clientQrWelcomeBanner" class="hidden bg-gradient-to-r from-sky-900/90 via-slate-900 to-emerald-900/80 border border-sky-500/40 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
+            <div id="clientQrWelcomeBanner" style="background-color: #00A8E8;" class="hidden border border-sky-500/40 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4">
                 <div class="space-y-5 text-slate-200">
                     <!-- Top Header & Location -->
                     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-700/80 pb-5">
