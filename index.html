@@ -9658,9 +9658,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <span>Select a matching location (${hubSearchResultsCache.length} found):</span>
                         <button type="button" onclick="document.getElementById('hubPickerSearchResults').classList.add('hidden')" class="text-slate-400 hover:text-white">Hide ✕</button>
                     </div>
-                    ${hubSearchResultsCache.map((item, idx) => `
-                        <button type="button" onclick="selectHubSearchResult(${idx}, true)" class="w-full text-left px-2.5 py-2 hover:bg-slate-800 border-b border-slate-800/80 last:border-0 transition flex justify-between items-start gap-2">
-                            <span class="text-[11px] text-slate-200 leading-snug"><i class="fa-solid fa-location-dot text-sky-400 mr-1.5"></i>${item.display_name}</span>
+					${hubSearchResultsCache.map((item, idx) => `
+                        <button type="button" data-search-idx="${Number(idx)}" onclick="selectHubSearchResult(Number(this.dataset.searchIdx), true)" class="w-full text-left px-2.5 py-2 hover:bg-slate-800 border-b border-slate-800/80 last:border-0 transition flex justify-between items-start gap-2">
+                            <span class="text-[11px] text-slate-200 leading-snug"><i class="fa-solid fa-location-dot text-sky-400 mr-1.5"></i>${escapeHtml(item.display_name)}</span>
                             <span class="text-[10px] font-mono text-slate-400 shrink-0">${Number(item.lat).toFixed(4)}, ${Number(item.lon).toFixed(4)}</span>
                         </button>
                     `).join('')}
