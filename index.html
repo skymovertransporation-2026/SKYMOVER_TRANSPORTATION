@@ -10370,6 +10370,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 cell.style.overflowWrap = 'anywhere';
             });
 
+			wrapper.style.position = 'fixed';
+            wrapper.style.left = '-9999px';
+            wrapper.style.top = '0';
+            document.body.appendChild(wrapper);
+
             try {
                 await Promise.race([
                     embedAllImagesInElementForPdf(wrapper),
@@ -10393,7 +10398,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } catch (err) {
                 console.error('exportVisualExtractionPDF error:', err);
                 alert('❌ PDF export encountered an error: ' + (err.message || err));
-            } finally {
+			} finally {
+                if (wrapper.parentNode) {
+                    wrapper.parentNode.removeChild(wrapper);
+                }
                 if (exportBtn) {
                     exportBtn.disabled = false;
                     exportBtn.textContent = 'Export PDF Report';
