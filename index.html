@@ -1744,13 +1744,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     statusEl.textContent = '✅ Saved & synced live to Client Self-Service Portal!';
                 }
                 alert('✅ Portal Settings saved and updated live on the Client Self-Service Portal!');
-            } catch (err) {
-                console.error('saveYardSettingsToSupabase error:', err);
+			} catch (err) {
+                console.warn('saveYardSettingsToSupabase notice:', err?.message || err);
+                const safeMsg = formatSupabaseUserError(err, 'save yard portal settings');
                 if (statusEl) {
                     statusEl.className = 'text-xs font-bold text-rose-700';
-                    statusEl.textContent = `❌ Save failed: ${err.message || err}`;
+                    statusEl.textContent = `❌ ${safeMsg}`;
                 }
-                alert(`❌ Failed to save Portal Settings: ${err.message || err}`);
+                alert(`❌ ${safeMsg}`);
             } finally {
                 if (saveBtn) {
                     saveBtn.disabled = false;
@@ -2319,14 +2320,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     statusEl.classList.remove('hidden');
                 }
                 alert(`✅ Gate-In & Gate-Out email notifications will now be sent to (${valid.length}):\n${normalizedList}`);
-            } catch (err) {
-                console.error('saveClientQrNotifyEmail error:', err);
+			} catch (err) {
+                console.warn('saveClientQrNotifyEmail notice:', err?.message || err);
+                const safeMsg = formatSupabaseUserError(err, 'save email notification recipients');
                 if (statusEl) {
                     statusEl.className = 'text-[11px] font-semibold text-rose-400';
-                    statusEl.textContent = `❌ Failed to save: ${err.message || err}`;
+                    statusEl.textContent = `❌ ${safeMsg}`;
                     statusEl.classList.remove('hidden');
                 }
-                alert(`❌ Failed to save email recipients: ${err.message || err}`);
+                alert(`❌ ${safeMsg}`);
             } finally {
                 if (saveBtn) {
                     saveBtn.disabled = false;
@@ -6677,10 +6679,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
 
                 alert('✅ Driver & Helper record successfully saved and synced!');
-            } catch (err) {
-                console.error('Driver registration error:', err);
-                alert('❌ Error saving driver: ' + (err.message || err));
-            } finally {
+			} catch (err) {
+                console.warn('Driver registration notice:', err?.message || err);
+                alert('❌ ' + formatSupabaseUserError(err, 'save driver record'));
+            }
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Register Driver';
@@ -6698,8 +6700,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 .order('changed_at', { ascending: false })
                 .limit(50);
 
-            if (error) {
-                alert('Error loading audit logs: ' + error.message);
+			if (error) {
+                console.warn('loadAuditLogsModal notice:', error.message);
+                alert('❌ ' + formatSupabaseUserError(error, 'load audit logs'));
                 return;
             }
 
@@ -6756,8 +6759,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 .select('*')
                 .order('changed_at', { ascending: false });
 
-            if (error) {
-                alert('Error exporting audit logs: ' + error.message);
+			if (error) {
+                console.warn('exportAuditLogsCSV notice:', error.message);
+                alert('❌ ' + formatSupabaseUserError(error, 'export audit logs'));
                 return;
             }
 
@@ -10396,10 +10400,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 }).save();
-            } catch (err) {
-                console.error('exportVisualExtractionPDF error:', err);
-                alert('❌ PDF export encountered an error: ' + (err.message || err));
-			} finally {
+			} catch (err) {
+                console.warn('exportVisualExtractionPDF notice:', err?.message || err);
+                alert('❌ Unable to export Visual Extraction PDF. Please try again.');
+            }
                 if (wrapper.parentNode) {
                     wrapper.parentNode.removeChild(wrapper);
                 }
@@ -11832,9 +11836,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 			            clearGateInFormAndPhotos();
 			            showSkymoverNotice(`Gate-In request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
-			        } catch (err) {
-			            showSkymoverNotice(`Failed to submit Gate-In request: ${escapeHtml(err.message || err)}`, 'error');
-			        } finally {
+					} catch (err) {
+			            console.warn('Client QR Gate-In notice:', err?.message || err);
+			            showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-In request'), 'error');
+			        }
 			            if (submitBtn) {
 			                submitBtn.disabled = false;
 			                submitBtn.textContent = 'Submit Gate-In Entry';
@@ -12214,9 +12219,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            form.reset();
 			            clearGateOutPhotos();
 			            showSkymoverNotice(`Gate-Out request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
-			        } catch (err) {
-			            showSkymoverNotice(`Failed to submit Gate-Out request: ${escapeHtml(err.message || err)}`, 'error');
-			        } finally {
+					} catch (err) {
+			            console.warn('Client QR Gate-Out notice:', err?.message || err);
+			            showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-Out request'), 'error');
+			        }
 			            if (submitBtn) {
 			                submitBtn.disabled = false;
 			                submitBtn.textContent = 'Submit Gate-Out Request';
@@ -13300,10 +13306,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     jsPDF: { unit: 'in', format: 'letter', orientation: 'landscape' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 }).save();
-            } catch (err) {
-                console.error('exportReleasedContainerPDF error:', err);
-                alert('❌ Released container PDF export failed: ' + (err.message || err));
-            } finally {
+			} catch (err) {
+                console.warn('exportReleasedContainerPDF notice:', err?.message || err);
+                alert('❌ Unable to export Released Container PDF. Please try again.');
+            }
                 if (exportBtn) {
                     exportBtn.disabled = false;
                     exportBtn.innerHTML = origBtnHtml;
