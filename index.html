@@ -3699,7 +3699,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     closeNewTransshipmentModal();
                     closeGeofenceSmsModal();
 
-					recordUserActivityTimestamp();
+					window.__skymoverLastLoginTs = Date.now();
+                    recordUserActivityTimestamp();
                     updateAuthUI(currentUser, currentUserRole);
                     closeSkymoverLogin();
                     applyRbacPermissions(currentUserRole, false);
@@ -3987,6 +3988,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     skymoverRealtimeChannel = null;
                 }
 
+				if (skymoverRealtimeChannel && (Date.now() - (window.__skymoverLastSubTs || 0) < 2000)) {
+                    return;
+                }
+                window.__skymoverLastSubTs = Date.now();
                 const channel = supabaseClient.channel('skymover-logitrack-live');
                 skymoverRealtimeChannel = channel;
 
@@ -4192,20 +4197,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }, 250);
                 };
 
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData) fetchLogiTrackDataFromSupabase(); });
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'fleet_expenses' }, () => { if (!isSavingCloudData) fetchFleetExpensesFromSupabase(); });
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'fleet_expenses' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchFleetExpensesFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_expenses' }, () => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500)) return;
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
                     fetchYardExpensesFromSupabase();
                 });
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'maintenance_logs' }, () => { if (!isSavingCloudData) fetchMaintenanceLogsFromSupabase(); });
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'maintenance_logs' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchMaintenanceLogsFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_containers' }, scheduleRealtimeYardSync);
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_revenues' }, () => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500)) return;
-                    scheduleRealtimeYardSync();
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_revenues' }, async () => {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
+                    await fetchYardRevenuesFromSupabase(false);
                 });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_movements' }, scheduleRealtimeYardSync);
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_locations' }, () => { if (!isSavingCloudData) fetchHubLocationsFromSupabase(); });
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_locations' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchHubLocationsFromSupabase(); });
 
                 channel.subscribe((status, err) => {
                     if (status === 'SUBSCRIBED') {
