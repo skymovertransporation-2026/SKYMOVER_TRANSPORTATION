@@ -3998,7 +3998,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
         // ==========================================
         // LIVE SUPABASE REALTIME LISTENERS
         // ==========================================
-        function subscribeToRealtimeChanges() {
+		function subscribeToRealtimeChanges() {
             if (!supabaseClient) return;
             try {
 			if (skymoverRealtimeChannel && (Date.now() - (window.__skymoverLastSubTs || 0) < 2000)) {
@@ -4216,7 +4216,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }, 250);
                 };
 
-				let auditRealtimeDebounceTimer = null;
+                let auditRealtimeDebounceTimer = null;
                 const scheduleAuditTrailRefresh = () => {
                     if (currentUserRole !== 'admin' || isClientQrMode) return;
                     clearTimeout(auditRealtimeDebounceTimer);
@@ -4228,7 +4228,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }, 200);
                 };
 
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'fleet_expenses' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchFleetExpensesFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_expenses' }, () => {
                     if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
@@ -6707,27 +6707,31 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		async function loadAuditLogsModal() {
+		let isLoadingAuditLogs = false;
+
+        async function loadAuditLogsModal() {
             if (!requireAdminExecution("view or manage the System Audit Trail")) return;
-            if (!supabaseClient) return;
+            if (!supabaseClient || isLoadingAuditLogs) return;
+            isLoadingAuditLogs = true;
 
-            const { data: logs, error } = await supabaseClient
-                .from('v_audit_logs')
-                .select('*')
-                .order('changed_at', { ascending: false })
-                .limit(50);
+            try {
+                const { data: logs, error } = await supabaseClient
+                    .from('v_audit_logs')
+                    .select('*')
+                    .order('changed_at', { ascending: false })
+                    .limit(50);
 
-			if (error) {
-                console.warn('loadAuditLogsModal notice:', error.message);
-                alert('❌ ' + formatSupabaseUserError(error, 'load audit logs'));
-                return;
-            }
+                if (error) {
+                    console.warn('loadAuditLogsModal notice:', error.message);
+                    alert('❌ ' + formatSupabaseUserError(error, 'load audit logs'));
+                    return;
+                }
 
-			currentBackendModuleType = 'Audit Trail';
-            const modal = document.getElementById('subModuleModal');
-            const content = document.getElementById('subModuleContent');
-            if (!modal || !content) return;
-            modal.classList.remove('hidden');
+                currentBackendModuleType = 'Audit Trail';
+                const modal = document.getElementById('subModuleModal');
+                const content = document.getElementById('subModuleContent');
+                if (!modal || !content) return;
+                modal.classList.remove('hidden');
 
             const rows = logs && logs.length ? logs.map(l => {
                 const payloadJson = l.new_data ? JSON.stringify(l.new_data) : '—';
@@ -6763,12 +6767,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             <th class="p-3">Table</th>
                             <th class="p-3">New Data Payload</th>
                         </tr>
-                        ${rows}
+						${rows}
                     </table>
                 </div>
             `;
+            } finally {
+                isLoadingAuditLogs = false;
+            }
         }
-
         async function exportAuditLogsCSV() {
             if (!requireAdminExecution("export Audit Trail CSV")) return;
             if (!supabaseClient) return;
