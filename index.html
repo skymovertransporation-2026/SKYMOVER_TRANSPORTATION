@@ -3713,8 +3713,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         updateSyncBadge('connected', 'Cloud DB & Storage Bucket Active');
                     });
                 }
-            } catch(err) {
-                alert('Sign in failed: ' + err.message);
+			} catch(err) {
+                console.warn('handleSupabaseSignIn notice:', err?.message || err);
+                alert('❌ ' + formatSupabaseUserError(err, 'sign in'));
             } finally {
                 if(submitBtn) { submitBtn.textContent = 'Sign In to Dashboard'; submitBtn.disabled = false; }
             }
@@ -4556,14 +4557,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         });
                     }
 
-                    const allPaths = Array.from(pathsToPurge);
+				const allPaths = Array.from(pathsToPurge);
                     for (let i = 0; i < allPaths.length; i += 100) {
                         const batch = allPaths.slice(i, i + 100);
                         const { error: removeErr } = await supabaseClient.storage.from(STORAGE_BUCKET_NAME).remove(batch);
                         if (!removeErr) removedStorageCount += batch.length;
                     }
-                } catch (storageResetErr) {}
-
+                } catch (storageResetErr) {
+                    console.warn('confirmResetEmptyYardDB storage purge notice:', storageResetErr?.message || storageResetErr);
+                }
+				
 				const { data: resetSummary, error: rpcErr } = await supabaseClient.rpc('skymover_admin_reset_scope', {
                     p_scope: 'empty_yard',
                     p_log_summary: true
@@ -6678,11 +6681,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     openSubModule('Driver Management');
                 }
 
-                alert('✅ Driver & Helper record successfully saved and synced!');
-			} catch (err) {
+			alert('✅ Driver & Helper record successfully saved and synced!');
+            } catch (err) {
                 console.warn('Driver registration notice:', err?.message || err);
                 alert('❌ ' + formatSupabaseUserError(err, 'save driver record'));
-            }
+            } finally {
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Register Driver';
@@ -8276,8 +8279,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 await Promise.all(tablesToCheck.map(async (tbl) => {
                     try {
                         const { data, error } = await supabaseClient.from(tbl).select('*');
-                        if (!error && data && data.length > 0) chunks.push(JSON.stringify(data));
-                    } catch (e) {}
+						if (!error && data && data.length > 0) chunks.push(JSON.stringify(data));
+                    } catch (e) {
+                        console.warn(`collectAllDatabaseFileReferences (${tbl}) notice:`, e?.message || e);
+                    }
                 }));
             }
 
@@ -8500,8 +8505,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
                     db.drivers = mergeRecordsSafely(db.drivers, cloudDrivers, d => `lic:${(d.driver_license_number || d.driver_name || '').trim().toLowerCase()}`);
                 }
-                if (typeof openSubModule === 'function' && currentBackendModuleType === 'Driver Management') openSubModule('Driver Management');
-            } catch (e) {}
+				if (typeof openSubModule === 'function' && currentBackendModuleType === 'Driver Management') openSubModule('Driver Management');
+            } catch (e) {
+                console.warn('Supabase fetch notice:', e?.message || e);
+            }
         }
 
 		async function insertDriverToSupabase(driverRecord) {
@@ -8549,8 +8556,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
                     db.fuelLogs = mergeRecordsSafely(db.fuelLogs, cloudFuel, f => f.id ? `id:${f.id}` : `key:${f.unit}_${f.date}_${f.cost}`);
                 }
-                if (typeof openSubModule === 'function' && currentBackendModuleType === 'Fuel Monitoring') openSubModule('Fuel Monitoring');
-            } catch (e) {}
+				if (typeof openSubModule === 'function' && currentBackendModuleType === 'Fuel Monitoring') openSubModule('Fuel Monitoring');
+            } catch (e) {
+                console.warn('fetchFuelLogsFromSupabase notice:', e?.message || e);
+            }
         }
 
         async function insertFuelLogToSupabase(fuelRecord, receiptFileObj) {
@@ -8630,9 +8639,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
                     db.dispatchLogs = mergeRecordsSafely(db.dispatchLogs, cloudDispatch, d => d.id ? `id:${d.id}` : `key:${d.unit}_${d.route}_${d.driver}`);
                 }
-                if (typeof openSubModule === 'function' && currentBackendModuleType === 'GPS & Dispatch') openSubModule('GPS & Dispatch');
+				if (typeof openSubModule === 'function' && currentBackendModuleType === 'GPS & Dispatch') openSubModule('GPS & Dispatch');
                 if (typeof refreshDriverPortal === 'function') refreshDriverPortal();
-            } catch (e) {}
+            } catch (e) {
+                console.warn('fetchDispatchLogsFromSupabase notice:', e?.message || e);
+            }
         }
 
         async function insertDispatchLogToSupabase(dispatchRecord) {
@@ -8671,8 +8682,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
                     db.expenseLogs = mergeRecordsSafely(db.expenseLogs, cloudExpenses, e => e.id ? `id:${e.id}` : `trip:${e.trip}_${e.total}`);
                 }
-                if (typeof openSubModule === 'function' && currentBackendModuleType === 'Fleet Expenses') openSubModule('Fleet Expenses');
-            } catch (err) {}
+				if (typeof openSubModule === 'function' && currentBackendModuleType === 'Fleet Expenses') openSubModule('Fleet Expenses');
+            } catch (err) {
+                console.warn('fetchFleetExpensesFromSupabase notice:', err?.message || err);
+            }
         }
 
         async function insertFleetExpenseToSupabase(expenseRecord) {
@@ -8740,11 +8753,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
 
-                if (!skipRender) {
+				if (!skipRender) {
                     renderYardExpenses();
                     renderYardRevenue();
                 }
-            } catch (err) {}
+            } catch (err) {
+                console.warn('fetchYardExpensesFromSupabase notice:', err?.message || err);
+            }
         }
 
         async function insertYardExpenseToSupabase(expenseRecord) {
@@ -8850,12 +8865,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         date: m.service_date || (m.created_at ? m.created_at.substring(0, 10) : ''),
                         attachments: m.attachments || []
                     }));
-                    db.maintenanceLogs = mergeRecordsSafely(db.maintenanceLogs, cloudMaint, m => m.id ? `id:${m.id}` : `key:${m.unit}_${m.issue}_${m.date}`);
+					db.maintenanceLogs = mergeRecordsSafely(db.maintenanceLogs, cloudMaint, m => m.id ? `id:${m.id}` : `key:${m.unit}_${m.issue}_${m.date}`);
                     if (typeof openSubModule === 'function' && currentBackendModuleType === 'Maintenance') openSubModule('Maintenance');
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.warn('fetchMaintenanceLogsFromSupabase notice:', e?.message || e);
+            }
         }
-
 		async function insertMaintenanceLogToSupabase(maintRecord) {
             if (!supabaseClient) return false;
             try {
@@ -8955,8 +8971,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     const { data, error } = await supabaseClient.from('yard_containers').insert(payload).select().single();
                     if (!error && data && data.id) c.id = data.id;
                 }
-                return true;
-            } catch (e) { return false; }
+				return true;
+            } catch (e) {
+                console.warn('syncYardContainerToSupabase notice:', e?.message || e);
+                return false;
+            }
         }
 
 		async function fetchYardContainersFromSupabase(skipRender = false) {
@@ -9052,11 +9071,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
 
-                if (!skipRender) {
+				if (!skipRender) {
                     renderYardRevenue();
                     refreshYardDashboard();
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.warn('fetchYardRevenuesFromSupabase notice:', e?.message || e);
+            }
         }
 		
 		async function insertYardRevenueToSupabase(r) {
@@ -9105,12 +9126,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     }));
 					yardDb.movements = mergeRecordsSafely(yardDb.movements, cloudMoves, m => m.id ? `id:${m.id}` : `key:${m.kind}_${m.container}_${m.date}`);
                     deduplicateAllCollections();
-                    if (!skipRender) {
+					if (!skipRender) {
                         refreshYardDashboard();
                         renderYardReports();
                     }
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.warn('fetchYardMovementsFromSupabase notice:', e?.message || e);
+            }
         }
 
 		async function insertYardMovementToSupabase(m) {
@@ -9147,9 +9170,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
 
                 const { data, error } = await supabaseClient.from('yard_movements').insert(movementPayload).select().single();
-                if (!error && data && data.id) m.id = data.id;
+			if (!error && data && data.id) m.id = data.id;
                 return !error;
-            } catch (e) { return false; }
+            } catch (e) {
+                console.warn('insertYardMovementToSupabase notice:', e?.message || e);
+                return false;
+            }
         }
 
 		async function deleteYardRevenueEntry(index) {
@@ -9202,13 +9228,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             await removeRecordAttachmentsFromStorage(target);
 
-            if (supabaseClient) {
+			if (supabaseClient) {
                 try {
-                    if (target.id) await supabaseClient.from('yard_movements').delete().eq('id', target.id);
-                    else if (target.container && target.kind) {
+                    if (target.id) {
+                        await supabaseClient.from('yard_movements').delete().eq('id', target.id);
+                    } else if (target.container && target.kind) {
                         await supabaseClient.from('yard_movements').delete().eq('container_number', target.container).eq('movement_kind', target.kind);
                     }
-                } catch (err) {}
+                } catch (err) {
+                    console.warn('deleteYardMovementEntry notice:', err?.message || err);
+                }
             }
 
             yardDb.movements.splice(index, 1);
@@ -9422,8 +9451,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         transaction_date: updatedRev.date ? new Date(updatedRev.date).toISOString() : new Date().toISOString(),
                         updated_at: new Date().toISOString()
                     };
-                    if (existing.id) await supabaseClient.from('yard_revenues').update(updatePayload).eq('id', existing.id);
-                } catch (err) {}
+					if (existing.id) await supabaseClient.from('yard_revenues').update(updatePayload).eq('id', existing.id);
+                } catch (err) {
+                    console.warn('handleUpdateYardRevenueSubmit notice:', err?.message || err);
+                }
             }
 
             currentEditingYardRevenueIndex = null;
@@ -9451,9 +9482,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         type: a.alert_type, message: a.message, lat: a.latitude, lng: a.longitude,
                         time: a.created_at, timestamp: a.created_at
                     }));
-                    db.geofenceAlerts = mergeRecordsSafely(db.geofenceAlerts, cloudAlerts, a => a.id ? `id:${a.id}` : `msg:${a.message}_${a.time}`);
+					db.geofenceAlerts = mergeRecordsSafely(db.geofenceAlerts, cloudAlerts, a => a.id ? `id:${a.id}` : `msg:${a.message}_${a.time}`);
                 }
-			} catch (err) {}
+            } catch (err) {
+                console.warn('fetchLogiTrackDataFromSupabase notice:', err?.message || err);
+            }
             const trackContainer = document.getElementById('geofenceAlertsContainer');
             if (trackContainer) renderGeofenceLogs(trackContainer);
             if (document.getElementById('driverGeofenceAlertsList') || document.getElementById('driverRecentAlertsList')) {
@@ -9978,8 +10011,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         recipient: smsEntry.recipient, phone: smsEntry.phone, message: smsEntry.message,
                         status: smsEntry.status, unit_id: smsEntry.unit, sent_at: nowIso
                     }).select('id').single();
-                    if (!error && data && data.id) smsEntry.id = data.id;
-                } catch (err) {}
+					if (!error && data && data.id) smsEntry.id = data.id;
+                } catch (err) {
+                    console.warn('sendAutomatedDispatchSmsNotification notice:', err?.message || err);
+                }
             }
             if (typeof refreshDriverSmsInbox === 'function') refreshDriverSmsInbox();
             return smsEntry;
@@ -10403,7 +10438,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			} catch (err) {
                 console.warn('exportVisualExtractionPDF notice:', err?.message || err);
                 alert('❌ Unable to export Visual Extraction PDF. Please try again.');
-            }
+            } finally {
                 if (wrapper.parentNode) {
                     wrapper.parentNode.removeChild(wrapper);
                 }
@@ -11617,8 +11652,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     try {
                         if (target.id) await supabaseClient.from('yard_containers').delete().eq('id', target.id);
                         else if (target.number) await supabaseClient.from('yard_containers').delete().eq('container_number', target.number);
-                        if (targetContainerNo) await supabaseClient.from('yard_movements').delete().eq('container_number', targetContainerNo);
-                    } catch (err) {}
+						if (targetContainerNo) await supabaseClient.from('yard_movements').delete().eq('container_number', targetContainerNo);
+                    } catch (err) {
+                        console.warn('deleteContainerEntry notice:', err?.message || err);
+                    }
                 }
 
 				yardDb.containers.splice(idx, 1);
@@ -11834,17 +11871,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            }
 			            safeLocalStorageSet(YARD_KEY, yardDb);
 
-			            clearGateInFormAndPhotos();
+						clearGateInFormAndPhotos();
 			            showSkymoverNotice(`Gate-In request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
-					} catch (err) {
-			            console.warn('Client QR Gate-In notice:', err?.message || err);
-			            showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-In request'), 'error');
-			        }
-			            if (submitBtn) {
-			                submitBtn.disabled = false;
-			                submitBtn.textContent = 'Submit Gate-In Entry';
-			            }
-			        }
+                    } catch (err) {
+                        console.warn('Client QR Gate-In notice:', err?.message || err);
+                        showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-In request'), 'error');
+                    } finally {
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = 'Submit Gate-In Entry';
+                        }
+                    }
 			        return;
 			    }
 
@@ -12216,18 +12253,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            }
 			            safeLocalStorageSet(YARD_KEY, yardDb);
 
-			            form.reset();
+						form.reset();
 			            clearGateOutPhotos();
 			            showSkymoverNotice(`Gate-Out request (${escapeHtml(containerNo)}) submitted for Yard Personnel review.`, 'success');
-					} catch (err) {
-			            console.warn('Client QR Gate-Out notice:', err?.message || err);
-			            showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-Out request'), 'error');
-			        }
-			            if (submitBtn) {
-			                submitBtn.disabled = false;
-			                submitBtn.textContent = 'Submit Gate-Out Request';
-			            }
-			        }
+                    } catch (err) {
+                        console.warn('Client QR Gate-Out notice:', err?.message || err);
+                        showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-Out request'), 'error');
+                    } finally {
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = 'Submit Gate-Out Request';
+                        }
+                    }
 			        return;
 			    }
 
