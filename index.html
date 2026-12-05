@@ -142,8 +142,8 @@
                 <i class="fa-solid fa-house mr-1"></i> <span data-i18n="hubPortalBtn">Hub Portal</span>
             </button>
         </div>
-        <!-- CLIENT QR MODE BADGE (SHOWN ONLY IN CLIENT QR MODE) -->
-        <div id="clientQrHeaderBadge" class="hidden items-center gap-2 bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 rounded-full text-xs text-emerald-300 font-bold">
+		<!-- CLIENT QR MODE BADGE (SHOWN ONLY IN CLIENT QR MODE) -->
+        <div id="clientQrHeaderBadge" class="hidden items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full text-xs text-emerald-300 font-bold shadow">
             <i class="fa-solid fa-qrcode"></i>
             <span>Client Self-Service Yard Portal (Direct Yard Submission)</span>
         </div>
@@ -412,15 +412,15 @@
                         </div>
                     </div>
 
-                    <!-- Grid: Dynamic Operating Hours & Parking Rates (Synced from Admin Portal Settings) -->
+					<!-- Grid: Dynamic Operating Hours & Parking Rates (Synced from Admin Portal Settings) -->
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                         <!-- Operating Hours Card (5 cols) -->
-                        <div class="lg:col-span-5 bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col justify-between">
+                        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between shadow-md">
                             <div>
                                 <div class="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider mb-3">
                                     <i class="fa-regular fa-clock"></i> Client QR Access Operating Hours
                                 </div>
-                                <div id="clientDisplayOperatingHours" class="bg-slate-900/60 rounded-lg p-3 border border-slate-700/50 text-xs text-slate-200 whitespace-pre-line leading-relaxed font-mono">Monday – Saturday
+                                <div id="clientDisplayOperatingHours" class="bg-slate-950 rounded-lg p-3 border border-slate-800 text-xs text-slate-100 whitespace-pre-line leading-relaxed font-mono">Monday – Saturday
 Booking: 9:00 AM – 6:00 AM
 Operation: 2:00 PM – 6:00 AM
 
@@ -431,16 +431,16 @@ Operation: 9:00 AM – 12:00 MN</div>
                         </div>
 
                         <!-- Parking Facility Rates Card (7 cols) -->
-                        <div class="lg:col-span-7 bg-slate-800/60 border border-slate-700/80 rounded-xl p-4">
+                        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-md">
                             <div class="flex items-center justify-between mb-3">
                                 <div class="flex items-center gap-2 text-emerald-400 text-xs font-bold uppercase tracking-wider">
                                     <i class="fa-solid fa-tags"></i> Container Parking Facility Rates
                                 </div>
-                                <span class="text-[10px] bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded font-semibold">
+                                <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded font-semibold">
                                     LIVE RATES
                                 </span>
                             </div>
-                            <div id="clientDisplayFacilityRates" class="bg-slate-900/70 border border-slate-700/80 rounded-lg p-3.5 text-xs text-slate-200 whitespace-pre-line leading-relaxed font-mono">CTAP RATE (Member)
+                            <div id="clientDisplayFacilityRates" class="bg-slate-950 border border-slate-800 rounded-lg p-3.5 text-xs text-slate-100 whitespace-pre-line leading-relaxed font-mono">CTAP RATE (Member)
 - Control Fee: ₱1,800.00 /tx
 - Storage (20ft): ₱300.00 /day
 - Storage (40ft): ₱600.00 /day
@@ -455,16 +455,16 @@ REGULAR RATE (Standard)
                     </div>
 
                     <!-- Dynamic Waiver & Liability Notice (Synced from Admin Portal Settings) -->
-                    <div class="bg-amber-950/25 border border-amber-500/30 rounded-xl p-4">
+                    <div class="bg-slate-900 border border-amber-500/40 rounded-xl p-4 shadow-md">
                         <div class="flex items-start gap-3">
                             <div class="text-amber-400 mt-0.5">
                                 <i class="fa-solid fa-triangle-exclamation text-base"></i>
                             </div>
-                            <div class="space-y-2 text-xs text-slate-300 leading-relaxed w-full">
+                            <div class="space-y-2 text-xs text-slate-200 leading-relaxed w-full">
                                 <div class="font-bold text-amber-300 uppercase tracking-wider">
                                     Mandatory Waiver & Terms of Safekeeping
                                 </div>
-                                <div id="clientDisplayWaiverTerms" class="whitespace-pre-line text-slate-200">(Please sign by typing your name below). By typing your name, you electronically sign this waiver, agree to the following terms and conditions, and accept liability for damage. Skymover Transport Corp. reserves the right to reject any booking request for any reason, including damaged condition or dangerous cargo, and will not be liable for damages caused by misdeclaration of container weight, contents, or condition.
+                                <div id="clientDisplayWaiverTerms" class="whitespace-pre-line text-slate-100">(Please sign by typing your name below). By typing your name, you electronically sign this waiver, agree to the following terms and conditions, and accept liability for damage. Skymover Transport Corp. reserves the right to reject any booking request for any reason, including damaged condition or dangerous cargo, and will not be liable for damages caused by misdeclaration of container weight, contents, or condition.
 
 Skymover Transport is not liable for charges incurred due to operational constraints at the yard (e.g., No Show, Late Show, SL Detention/Demurrage, etc.). Booking parties agree that placing the container in the Skymover Transport Corporation facility for SAFEKEEPING is at their own risk and responsibility.</div>
                             </div>
@@ -472,21 +472,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 shadow">
                         <div class="text-sky-400 font-extrabold text-xs mb-1"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 mr-1.5">1</span>Select Transaction</div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed">Choose <strong>+ Gate-In</strong> to submit a container drop-off, or <strong>Gate-Out</strong> to submit a pull-out request.</p>
+                        <p class="text-[11px] text-slate-200 leading-relaxed">Choose <strong>+ Gate-In</strong> to submit a container drop-off, or <strong>Gate-Out</strong> to submit a pull-out request.</p>
                     </div>
-                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 shadow">
                         <div class="text-sky-400 font-extrabold text-xs mb-1"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 mr-1.5">2</span>Enter Details</div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed">Fill in the required fields marked with <strong>*</strong> (Container No., Trucking Name, Plate, EIR, and ETA).</p>
+                        <p class="text-[11px] text-slate-200 leading-relaxed">Fill in the required fields marked with <strong>*</strong> (Container No., Trucking Name, Plate, EIR, and ETA).</p>
                     </div>
-                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 shadow">
                         <div class="text-sky-400 font-extrabold text-xs mb-1"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-sky-500/20 text-sky-300 mr-1.5">3</span>Sign Waiver &amp; Attach</div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed">Electronically sign the mandatory waiver (Gate-In) and attach container inspection photos or EIR.</p>
+                        <p class="text-[11px] text-slate-200 leading-relaxed">Electronically sign the mandatory waiver (Gate-In) and attach container inspection photos or EIR.</p>
                     </div>
-                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 shadow">
                         <div class="text-emerald-400 font-extrabold text-xs mb-1"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 mr-1.5">4</span>Direct Cloud Save</div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed">Click <strong>Submit</strong>. Your record saves directly to Database for immediate Yard Personnel review and email alert.</p>
+                        <p class="text-[11px] text-slate-200 leading-relaxed">Click <strong>Submit</strong>. Your record saves directly to Database for immediate Yard Personnel review and email alert.</p>
                     </div>
                 </div>
             </div>
