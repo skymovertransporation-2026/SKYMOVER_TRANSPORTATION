@@ -10999,12 +10999,29 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 		const recentBody = document.getElementById('yardRecentBody');
 			if (recentBody) {
+			    const isAdminRecentView = currentUserRole === 'admin' && !isClientQrMode;
 			    const recent = (yardDb.movements || []).slice(0, 100);
 			    recentBody.innerHTML = recent.length ? recent.map(m => {
 			        const isGateIn = String(m.kind || '').trim().toUpperCase() === 'GATE-IN';
-			        const matchedContainer = !isGateIn
-			            ? null
-			            : (containers.find(c => String(c.number || '').trim().toUpperCase() === String(m.container || '').trim().toUpperCase()) || null);
+			        const matchedContainer = containers.find(
+			            c => String(c.number || '').trim().toUpperCase() === String(m.container || '').trim().toUpperCase()
+			        ) || null;
+
+			        const isClientOrigin = Boolean(
+			            m.isClientQr ||
+			            m.loggedBy === 'client_qr' ||
+			            m.logged_by === 'client_qr' ||
+			            matchedContainer?.isClientQr ||
+			            matchedContainer?.loggedBy === 'client_qr' ||
+			            matchedContainer?.logged_by === 'client_qr' ||
+			            matchedContainer?.waiverSignature ||
+			            matchedContainer?.waiver_signature
+			        );
+			        const effectiveStatus = String(matchedContainer?.status ?? m.status ?? '').trim();
+			        const showAdminClientRecentTag = isAdminRecentView && isClientOrigin && effectiveStatus !== 'Released';
+			        const recentClientTagHtml = showAdminClientRecentTag
+			            ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
+			            : '';
 
 			        const rawVanIn = Number(m.vanInAmount ?? matchedContainer?.vanInAmount ?? 0);
 			        const vanInStats = String(m.vanInStats ?? matchedContainer?.vanInStats ?? '').trim().toUpperCase();
@@ -11026,7 +11043,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			        <tr class="border-b">
 			            <td class="p-3 font-mono text-[11px]">${m.date ? escapeHtml(new Date(m.date).toLocaleString()) : '—'}</td>
 			            <td class="p-3 font-bold ${isGateIn ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
-			            <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
+			            <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}${recentClientTagHtml}</td>
 			            <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
 			            <td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
 			            <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
