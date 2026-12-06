@@ -11580,13 +11580,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     targetContainer.date = priorGateInMove.date;
                 }
 
-                const computedStorageDays =
+				const computedStorageDays =
                     (typeof computeTotalStorageDays === 'function' && targetContainer.date
                         ? computeTotalStorageDays(targetContainer.date, gateOutDateStr)
                         : null) ??
                     targetContainer.storageDays ??
                     0;
                 targetContainer.storageDays = computedStorageDays;
+
+                const resolvedVanIn = Number(targetContainer.vanInAmount || priorGateInMove?.vanInAmount || 0);
+                const resolvedVanOut = Number(targetContainer.vanOutAmount || 0);
+                const resolvedRate = Number(targetContainer.storageRate || 0);
+                const isVanInUnpaid = String(targetContainer.vanInStats || priorGateInMove?.vanInStats || '').toUpperCase() === 'UNPAID';
+                const computedBillTotal = targetContainer.totalBilledAmount !== null && targetContainer.totalBilledAmount !== undefined
+                    ? Number(targetContainer.totalBilledAmount)
+                    : Number((computedStorageDays * resolvedRate) + resolvedVanOut + (isVanInUnpaid ? resolvedVanIn : 0));
 
                 if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
                 const gateOutMovRecord = {
@@ -11600,11 +11608,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     driver: driverStr || targetContainer.driver || '',
                     eir: eirStr,
                     equipment: eqStr || targetContainer.equipment || '',
+                    storageRate: resolvedRate,
                     storageDays: computedStorageDays,
-                    vanInAmount: Number(targetContainer.vanInAmount || 0),
-                    vanOutAmount: Number(targetContainer.vanOutAmount || 0),
-                    amount: 0,
-                    totalAmount: 0,
+                    vanInAmount: resolvedVanIn,
+                    vanOutAmount: resolvedVanOut,
+                    amount: computedBillTotal,
+                    totalAmount: computedBillTotal,
                     remarks: remarksStr,
                     photos: outPhotos
                 };
@@ -14388,7 +14397,64 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 			const eqFilterEl = document.getElementById('yardReportsEquipmentFilter');
             const selectedEq = (eqFilterEl && typeof eqFilterEl.value === 'string' ? eqFilterEl.value : '').trim().toLowerCase();
-            const indexedMovements = movements.map((m, idx) => ({ ...m, originalIdx: idx }));
+            const indexedMovements = movements.map((m, idx) => {
+                const cleanContainer = String(m.container || '').trim().toUpperCase();
+                const matchedContainer = containers.find(c => String(c.number || '').trim().toUpperCase() === cleanContainer) || null;
+                const pairedGateOut = movements.find(
+                    other => String(other.container || '').trim().toUpperCase() === cleanContainer &&
+                             String(other.kind || '').trim().toUpperCase() === 'GATE-OUT'
+                ) || null;
+                const pairedGateIn = movements.find(
+                    other => String(other.container || '').trim().toUpperCase() === cleanContainer &&
+                             String(other.kind || '').trim().toUpperCase() === 'GATE-IN'
+                ) || null;
+
+                const effectiveVanIn = Number(
+                    m.vanInAmount ||
+                    matchedContainer?.vanInAmount ||
+                    pairedGateIn?.vanInAmount ||
+                    0
+                );
+                const effectiveVanOut = Number(
+                    m.vanOutAmount ||
+                    pairedGateOut?.vanOutAmount ||
+                    matchedContainer?.vanOutAmount ||
+                    0
+                );
+
+                const gateInRefDate = matchedContainer?.date || pairedGateIn?.date || (String(m.kind).toUpperCase() === 'GATE-IN' ? m.date : null);
+                const gateOutRefDate = matchedContainer?.gateOutDate || pairedGateOut?.date || (String(m.kind).toUpperCase() === 'GATE-OUT' ? m.date : null);
+                const computedDays = (typeof computeTotalStorageDays === 'function' && gateInRefDate)
+                    ? computeTotalStorageDays(gateInRefDate, gateOutRefDate)
+                    : null;
+
+                const effectiveDays = (m.storageDays !== undefined && m.storageDays !== null && m.storageDays !== '' && Number(m.storageDays) > 0)
+                    ? Number(m.storageDays)
+                    : ((matchedContainer?.storageDays && Number(matchedContainer.storageDays) > 0)
+                        ? Number(matchedContainer.storageDays)
+                        : (computedDays ?? Number(m.storageDays || 0)));
+
+                const rawTotal = Number(m.totalAmount || m.amount || 0);
+                const effectiveTotal = rawTotal > 0
+                    ? rawTotal
+                    : Number(
+                        matchedContainer?.totalBilledAmount ||
+                        pairedGateOut?.totalAmount ||
+                        pairedGateOut?.amount ||
+                        (String(m.kind || '').toUpperCase() === 'GATE-IN'
+                            ? effectiveVanIn
+                            : (effectiveVanIn + effectiveVanOut))
+                    );
+
+                return {
+                    ...m,
+                    originalIdx: idx,
+                    effectiveVanIn,
+                    effectiveVanOut,
+                    effectiveDays,
+                    effectiveTotal
+                };
+            });
             const filteredMovements = selectedEq
                 ? indexedMovements.filter(m => String(m.equipment || '').trim().toLowerCase() === selectedEq)
                 : indexedMovements;
@@ -14402,9 +14468,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
                         <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
 						<td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
-                        <td class="p-3 font-mono">${m.storageDays !== undefined && m.storageDays !== null && m.storageDays !== '' ? escapeHtml(m.storageDays) : '—'}</td>
-                        <td class="p-3 font-mono">In: ₱${Number(m.vanInAmount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}<br>Out: ₱${Number(m.vanOutAmount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
-                        <td class="p-3 font-extrabold text-emerald-700">₱${Number(m.totalAmount || m.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
+                        <td class="p-3 font-mono">${m.effectiveDays !== undefined && m.effectiveDays !== null ? escapeHtml(m.effectiveDays) : '—'}</td>
+                        <td class="p-3 font-mono">In: ₱${Number(m.effectiveVanIn || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}<br>Out: ₱${Number(m.effectiveVanOut || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
+                        <td class="p-3 font-extrabold text-emerald-700">₱${Number(m.effectiveTotal || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                         <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
                         <td class="p-3 text-right">${isAdmin ? `<button onclick="deleteYardMovementEntry(${Number(m.originalIdx)})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>` : '<span class="text-[10px] text-slate-400">Read Only</span>'}</td>
                     </tr>
