@@ -9226,10 +9226,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if (error) return;
 
 				if (Array.isArray(data)) {
-                    const cloudContainers = data.map(c => ({
+					const cloudContainers = data.map(c => {
+                    const rawLoggedBy = c.logged_by || '';
+                    const flagClientQr = Boolean(rawLoggedBy === 'client_qr' || c.waiver_signature);
+                    return {
                         id: c.id,
-                        loggedBy: c.logged_by || '',
-                        isClientQr: Boolean(c.logged_by === 'client_qr' || c.waiver_signature),
+                        loggedBy: rawLoggedBy,
+                        logged_by: rawLoggedBy,
+                        isClientQr: flagClientQr,
                         waiverSignature: c.waiver_signature || '',
                         waiver_signature: c.waiver_signature || '',
                         number: c.container_number,
@@ -9292,15 +9296,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     .order('transaction_date', { ascending: false });
                 if (error) return;
 
-                if (Array.isArray(data)) {
-                    const cloudRevs = data.map(r => ({
-                        id: r.id,
-                        date: formatIsoToLocalDateTimeInput(r.transaction_date),
-                        source: r.source_type || 'Yard Fee',
-                        container: r.container_number || '',
-                        eir: r.eir_ref || '—',
-                        amount: Number(r.amount || 0)
-                    }));
+					if (Array.isArray(data)) {
+                    const cloudRevs = data.map(r => {
+                        const rawLoggedBy = r.logged_by || '';
+                        return {
+                            id: r.id,
+                            loggedBy: rawLoggedBy,
+                            logged_by: rawLoggedBy,
+                            isClientQr: rawLoggedBy === 'client_qr',
+                            date: formatIsoToLocalDateTimeInput(r.transaction_date),
+                            source: r.source_type || 'Yard Fee',
+                            container: r.container_number || '',
+                            eir: r.eir_ref || '—',
+                            amount: Number(r.amount || 0)
+                        };
+                    });
 
                     // Keep only unsynced local rows (no `id` yet); drop any `id`'d row no longer in `yard_revenues`
                     const unsyncedLocal = (yardDb.revenues || []).filter(
@@ -9347,8 +9357,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
             try {
                 const { data, error } = await supabaseClient.from('yard_movements').select('*').order('movement_date', { ascending: false });
 				if (!error && Array.isArray(data)) {
-                    const cloudMoves = data.map(m => ({
-                        id: m.id, date: formatIsoToLocalDateTimeInput(m.movement_date),
+                    const cloudMoves = data.map(m => {
+                    const rawLoggedBy = m.logged_by || '';
+                    return {
+                        id: m.id,
+                        loggedBy: rawLoggedBy,
+                        logged_by: rawLoggedBy,
+                        isClientQr: rawLoggedBy === 'client_qr',
+                        date: formatIsoToLocalDateTimeInput(m.movement_date),
                         kind: m.movement_kind, container: m.container_number, size: m.size || '',
                         type: m.container_type || '', line: m.shipping_line || '', truckingName: m.trucking_name || '',
                         plate: m.truck_plate || '', driver: m.driver_name || '', customer: m.customer || '',
@@ -12866,7 +12882,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             match.releasePhotos = releasePhotos;
             await syncYardContainerToSupabase(match);
 
+			const originFlag = Boolean(match.isClientQr || match.loggedBy === 'client_qr' || match.logged_by === 'client_qr' || match.waiverSignature || match.waiver_signature);
             const movementRecord = {
+                isClientQr: originFlag,
+                loggedBy: originFlag ? 'client_qr' : (match.loggedBy || ''),
+                logged_by: originFlag ? 'client_qr' : (match.logged_by || ''),
                 date: gateOutDate, etaPulloutDate: etaPulloutDate, gateOutToD: gateOutToD,
                 kind: 'GATE-OUT', container: containerNo, customer: customer, plate: match.plate,
                 driver: match.driver || '', eir: eirRef, storageFeeType: storageFeeType,
