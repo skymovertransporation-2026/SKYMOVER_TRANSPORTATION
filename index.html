@@ -9226,9 +9226,38 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if (error) return;
 
 				if (Array.isArray(data)) {
+                    const prevContainers = Array.isArray(yardDb?.containers) ? yardDb.containers : [];
+                    const prevMovements = Array.isArray(yardDb?.movements) ? yardDb.movements : [];
+                    const qrQueue = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+
 					const cloudContainers = data.map(c => {
-                        const rawLoggedBy = c.logged_by || '';
-                        const flagClientQr = Boolean(rawLoggedBy === 'client_qr' || c.waiver_signature);
+                        const cleanNo = String(c.container_number || '').trim().toUpperCase();
+                        const localMatch = prevContainers.find(
+                            p => p && String(p.number || '').trim().toUpperCase() === cleanNo
+                        );
+                        const localMoveMatch = prevMovements.find(
+                            m => m && String(m.container || '').trim().toUpperCase() === cleanNo &&
+                                 (m.isClientQr || m.loggedBy === 'client_qr' || m.logged_by === 'client_qr')
+                        );
+                        const inQrQueue = qrQueue.some(
+                            q => q && String(q.container_number || '').trim().toUpperCase() === cleanNo
+                        );
+
+                        const rawLoggedBy = c.logged_by
+                            || localMatch?.loggedBy
+                            || localMatch?.logged_by
+                            || (localMoveMatch || inQrQueue ? 'client_qr' : '');
+
+                        const flagClientQr = Boolean(
+                            rawLoggedBy === 'client_qr' ||
+                            c.waiver_signature ||
+                            localMatch?.isClientQr ||
+                            localMatch?.waiverSignature ||
+                            localMatch?.waiver_signature ||
+                            localMoveMatch ||
+                            inQrQueue
+                        );
+
                         return {
                             id: c.id,
                             loggedBy: rawLoggedBy,
