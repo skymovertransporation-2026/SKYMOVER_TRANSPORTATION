@@ -11017,12 +11017,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            matchedContainer?.waiverSignature ||
 			            matchedContainer?.waiver_signature
 			        );
-			        const effectiveStatus = String(matchedContainer?.status ?? m.status ?? '').trim();
-			        const showAdminClientRecentTag = isAdminRecentView && isClientOrigin && effectiveStatus !== 'Released';
-			        const recentClientTagHtml = showAdminClientRecentTag
+					const recentClientTagHtml = (isAdminRecentView && isClientOrigin)
 			            ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
 			            : '';
-
+					
 			        const rawVanIn = Number(m.vanInAmount ?? matchedContainer?.vanInAmount ?? 0);
 			        const vanInStats = String(m.vanInStats ?? matchedContainer?.vanInStats ?? '').trim().toUpperCase();
 			        const gateInPaidAmount = (vanInStats === 'UNPAID') ? 0 : rawVanIn;
@@ -12011,8 +12009,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				    c.waiver_signature ||
 				    c.status === 'Pending'
 				);
-				const isAdminUnreleasedClientContainer = isAdmin && isClientContainer && c.status !== 'Released';
-				const clientBadgeHtml = isAdminUnreleasedClientContainer
+				const clientBadgeHtml = (isAdmin && !isClientQrMode && isClientContainer)
 				    ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
 				    : '';
 				const equipLabel = c.equipment || c.gateOutEquipment || '—';
@@ -13717,7 +13714,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 container.waiver_signature ||
                 container.status === 'Pending'
             );
-			const showAdminClientTag = currentUserRole === 'admin' && isClientContainerRecord && container.status !== 'Released';
+			const showAdminClientTag = currentUserRole === 'admin' && !isClientQrMode && isClientContainerRecord;
             content.innerHTML = `
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-4 text-white">
                     <div>
@@ -14105,8 +14102,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     matchedContainer?.waiverSignature ||
                     matchedContainer?.waiver_signature
                 );
-                const effectiveStatus = String(matchedContainer?.status ?? matchedMove?.status ?? '').trim();
-                const revClientTagHtml = (isAdminRevView && isClientOrigin && effectiveStatus !== 'Released')
+				const revClientTagHtml = (isAdminRevView && isClientOrigin)
                     ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
                     : '';
 
@@ -14591,8 +14587,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         matchedContainer?.waiverSignature ||
                         matchedContainer?.waiver_signature
                     );
-                    const effectiveStatus = String(matchedContainer?.status ?? m.status ?? '').trim();
-                    const movClientTagHtml = (isAdminMovView && isClientOrigin && effectiveStatus !== 'Released')
+					const movClientTagHtml = (isAdminMovView && isClientOrigin)
                         ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
                         : '';
 
