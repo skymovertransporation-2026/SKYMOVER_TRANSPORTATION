@@ -1258,12 +1258,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     <label for="loginEmail">Email Address</label>
                     <input type="email" id="loginEmail" required placeholder="admin@skymover.com">
                 </div>
-                <div class="form-group">
+				<div class="form-group">
                     <div class="password-label-wrapper">
                         <label for="loginPassword">Password</label>
                     </div>
                     <input type="password" id="loginPassword" required placeholder="••••••••">
                 </div>
+                <div id="loginErrorMessage" role="alert" aria-live="polite" class="hidden mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
                 <button type="submit" id="signInSubmitBtn" class="skymover-btn-primary">Sign In to Dashboard</button>
             </form>
             <div class="modal-footer">
@@ -3666,8 +3667,40 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
+		function setLoginModalError(msg) {
+            const errEl = document.getElementById('loginErrorMessage');
+            if (!errEl) return;
+            const cleanMsg = String(msg || '').trim();
+            if (!cleanMsg) {
+                errEl.textContent = '';
+                errEl.classList.add('hidden');
+                return;
+            }
+            errEl.textContent = cleanMsg;
+            errEl.classList.remove('hidden');
+        }
+
+        function clearLoginModalError() {
+            setLoginModalError('');
+        }
+
+        function bindLoginInputListeners() {
+            const emailEl = document.getElementById('loginEmail');
+            const passEl = document.getElementById('loginPassword');
+            if (emailEl && !emailEl.dataset.errorClearedBound) {
+                emailEl.addEventListener('input', clearLoginModalError);
+                emailEl.dataset.errorClearedBound = 'true';
+            }
+            if (passEl && !passEl.dataset.errorClearedBound) {
+                passEl.addEventListener('input', clearLoginModalError);
+                passEl.dataset.errorClearedBound = 'true';
+            }
+        }
+
 		function openSkymoverLogin() {
             if (isClientQrMode) return;
+            bindLoginInputListeners();
+            clearLoginModalError();
             const loginModal = document.getElementById('loginModal');
             if(loginModal) loginModal.style.display = 'flex';
         }
@@ -3691,12 +3724,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const submitBtn = document.getElementById('signInSubmitBtn');
             if(submitBtn) { submitBtn.textContent = 'Authenticating...'; submitBtn.disabled = true; }
 
+			clearLoginModalError();
 			try {
 			    const cleanEmail = String(email || '').trim().toLowerCase();
 			    const { data, error } = await supabaseClient.auth.signInWithPassword({ email: cleanEmail, password: password });
                 if(error) {
-                    alert('Authentication Error: ' + error.message);
+                    const isInvalidCreds = /invalid login credentials|invalid email or password/i.test(error.message || '');
+                    setLoginModalError(
+                        isInvalidCreds
+                            ? 'Invalid email or password. Please check your credentials and try again.'
+                            : (error.message || 'Authentication failed. Please try again.')
+                    );
 					} else if(data && data.user) {
+                    clearLoginModalError();
                     currentUser = data.user;
                     currentUserEmail = currentUser.email || '';
 					currentUserRole = resolveUserRoleFromAuthUser(currentUser);
@@ -3725,7 +3765,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
 			} catch(err) {
                 console.warn('handleSupabaseSignIn notice:', err?.message || err);
-                alert('❌ ' + formatSupabaseUserError(err, 'sign in'));
+                setLoginModalError(formatSupabaseUserError(err, 'sign in'));
             } finally {
                 if(submitBtn) { submitBtn.textContent = 'Sign In to Dashboard'; submitBtn.disabled = false; }
             }
