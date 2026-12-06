@@ -9225,9 +9225,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
                 if (error) return;
 
-                if (Array.isArray(data)) {
+				if (Array.isArray(data)) {
                     const cloudContainers = data.map(c => ({
                         id: c.id,
+                        loggedBy: c.logged_by || '',
+                        isClientQr: Boolean(c.logged_by === 'client_qr' || c.waiver_signature),
+                        waiverSignature: c.waiver_signature || '',
+                        waiver_signature: c.waiver_signature || '',
                         number: c.container_number,
                         size: c.size,
                         type: c.container_type || 'Dry',
@@ -11457,8 +11461,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
                 );
 
+				const resolvedWaiverSig = req.waiver_signature || (existingIdx >= 0 ? (yardDb.containers[existingIdx].waiverSignature || yardDb.containers[existingIdx].waiver_signature) : '') || '';
+                const resolvedIsClientQr = Boolean(
+                    req.waiver_signature ||
+                    req.movement_type ||
+                    (existingIdx >= 0 && (yardDb.containers[existingIdx].isClientQr || yardDb.containers[existingIdx].loggedBy === 'client_qr' || yardDb.containers[existingIdx].waiverSignature || yardDb.containers[existingIdx].waiver_signature))
+                );
+
                 const mergedContainer = {
                     ...(existingIdx >= 0 ? yardDb.containers[existingIdx] : {}),
+                    isClientQr: resolvedIsClientQr,
+                    loggedBy: resolvedIsClientQr ? 'client_qr' : (existingIdx >= 0 ? (yardDb.containers[existingIdx].loggedBy || '') : ''),
+                    waiverSignature: resolvedWaiverSig,
+                    waiver_signature: resolvedWaiverSig,
                     number: containerNo,
                     size: req.size || (existingIdx >= 0 ? yardDb.containers[existingIdx].size : '20FT'),
                     type: req.container_type || (existingIdx >= 0 ? yardDb.containers[existingIdx].type : 'Dry'),
@@ -11974,6 +11989,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				const isClientContainer = Boolean(
 				    c.isClientQr ||
 				    c.loggedBy === 'client_qr' ||
+				    c.logged_by === 'client_qr' ||
 				    c.waiverSignature ||
 				    c.waiver_signature ||
 				    c.status === 'Pending'
