@@ -14067,6 +14067,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const dateTo = dateToEl ? dateToEl.value : '';
             const selectedEq = (eqFilterEl && typeof eqFilterEl.value === 'string' ? eqFilterEl.value : '').trim().toLowerCase();
             const isAdmin = currentUserRole === 'admin';
+            const isAdminRevView = isAdmin && !isClientQrMode;
+            const containers = Array.isArray(yardDb.containers) ? yardDb.containers : [];
+            const movements = Array.isArray(yardDb.movements) ? yardDb.movements : [];
 
             let revs = (yardDb.revenues || []).map((r, idx) => ({
                 ...r,
@@ -14086,11 +14089,32 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			let totalRev = 0;
             tbody.innerHTML = revs.length ? revs.map(r => {
                 totalRev += Number(r.amount || 0);
+                const cleanContainer = String(r.container || '').trim().toUpperCase();
+                const matchedContainer = containers.find(c => String(c.number || '').trim().toUpperCase() === cleanContainer) || null;
+                const matchedMove = movements.find(m => String(m.container || '').trim().toUpperCase() === cleanContainer) || null;
+                const isClientOrigin = Boolean(
+                    r.isClientQr ||
+                    r.loggedBy === 'client_qr' ||
+                    r.logged_by === 'client_qr' ||
+                    matchedMove?.isClientQr ||
+                    matchedMove?.loggedBy === 'client_qr' ||
+                    matchedMove?.logged_by === 'client_qr' ||
+                    matchedContainer?.isClientQr ||
+                    matchedContainer?.loggedBy === 'client_qr' ||
+                    matchedContainer?.logged_by === 'client_qr' ||
+                    matchedContainer?.waiverSignature ||
+                    matchedContainer?.waiver_signature
+                );
+                const effectiveStatus = String(matchedContainer?.status ?? matchedMove?.status ?? '').trim();
+                const revClientTagHtml = (isAdminRevView && isClientOrigin && effectiveStatus !== 'Released')
+                    ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
+                    : '';
+
                 return `
                     <tr class="border-b hover:bg-slate-50">
                         <td class="p-3 font-mono text-[11px]">${r.date ? escapeHtml(new Date(r.date).toLocaleString()) : '—'}</td>
                         <td class="p-3 font-semibold">${escapeHtml(r.source)}</td>
-                        <td class="p-3 font-mono font-bold">${escapeHtml(r.container)}</td>
+                        <td class="p-3 font-mono font-bold">${escapeHtml(r.container)}${revClientTagHtml}</td>
                         <td class="p-3 font-semibold text-slate-800">${escapeHtml(r.resolvedEquipment || '—')}</td>
                         <td class="p-3 font-mono">${escapeHtml(r.eir)}</td>
                         <td class="p-3 text-right font-extrabold text-emerald-700">₱${Number(r.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
@@ -14551,13 +14575,32 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 ? indexedMovements.filter(m => String(m.equipment || '').trim().toLowerCase() === selectedEq)
                 : indexedMovements;
 
+			const isAdminMovView = isAdmin && !isClientQrMode;
             const movementRows = document.getElementById('yardMovementRows');
             if (movementRows) {
-                movementRows.innerHTML = filteredMovements.length ? filteredMovements.map((m) => `
+                movementRows.innerHTML = filteredMovements.length ? filteredMovements.map((m) => {
+                    const cleanContainer = String(m.container || '').trim().toUpperCase();
+                    const matchedContainer = containers.find(c => String(c.number || '').trim().toUpperCase() === cleanContainer) || null;
+                    const isClientOrigin = Boolean(
+                        m.isClientQr ||
+                        m.loggedBy === 'client_qr' ||
+                        m.logged_by === 'client_qr' ||
+                        matchedContainer?.isClientQr ||
+                        matchedContainer?.loggedBy === 'client_qr' ||
+                        matchedContainer?.logged_by === 'client_qr' ||
+                        matchedContainer?.waiverSignature ||
+                        matchedContainer?.waiver_signature
+                    );
+                    const effectiveStatus = String(matchedContainer?.status ?? m.status ?? '').trim();
+                    const movClientTagHtml = (isAdminMovView && isClientOrigin && effectiveStatus !== 'Released')
+                        ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
+                        : '';
+
+                    return `
                     <tr class="border-b hover:bg-slate-50">
                         <td class="p-3 font-mono text-[11px]">${m.date ? escapeHtml(new Date(m.date).toLocaleString()) : '—'}</td>
                         <td class="p-3 font-bold ${m.kind === 'GATE-IN' ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
-                        <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
+                        <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}${movClientTagHtml}</td>
                         <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
 						<td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
                         <td class="p-3 font-mono">${m.effectiveDays !== undefined && m.effectiveDays !== null ? escapeHtml(m.effectiveDays) : '—'}</td>
@@ -14566,7 +14609,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
                         <td class="p-3 text-right">${isAdmin ? `<button onclick="deleteYardMovementEntry(${Number(m.originalIdx)})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>` : '<span class="text-[10px] text-slate-400">Read Only</span>'}</td>
                     </tr>
-                `).join('') : '<tr><td colspan="10" class="p-4 text-center text-slate-500">No matching movement history logged.</td></tr>';
+                `;
+                }).join('') : '<tr><td colspan="10" class="p-4 text-center text-slate-500">No matching movement history logged.</td></tr>';
             }
         }
 
