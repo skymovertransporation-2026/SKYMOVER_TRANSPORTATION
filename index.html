@@ -4562,14 +4562,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
 
-            const preservedAdmins = (db.systemUsers || []).filter(u => u.role === 'admin');
+			const preservedRbacUsers = Array.isArray(db.systemUsers)
+                ? db.systemUsers.map(u => ({ ...u }))
+                : [];
             const preservedNotifyEmail = db.clientQrNotifyEmail || localStorage.getItem(CLIENT_QR_NOTIFY_EMAIL_KEY) || DEFAULT_CLIENT_NOTIFY_EMAIL;
 
             db = {
                 vehicles: [], drivers: [], fuelLogs: [], maintenanceLogs: [],
                 dispatchLogs: [], expenseLogs: [], transshipments: [], uploads: [],
                 smsLogs: [], geofenceAlerts: [], geofenceZones: [], hubLocations: [],
-                reportTemplates: [], systemUsers: preservedAdmins, clientQrNotifyEmail: preservedNotifyEmail
+                reportTemplates: [], systemUsers: preservedRbacUsers, clientQrNotifyEmail: preservedNotifyEmail
             };
 
 			stagedDriverAttachments = [];
@@ -11912,6 +11914,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     actionsHtml = `${viewBtn} ${acceptBtn} ${editBtn} ${deleteBtn}`;
                 }
 
+				const isClientContainer = Boolean(
+				    c.isClientQr ||
+				    c.loggedBy === 'client_qr' ||
+				    c.waiverSignature ||
+				    c.waiver_signature ||
+				    c.status === 'Pending'
+				);
+				const clientBadgeHtml = (isAdmin && isClientContainer)
+				    ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
+				    : '';
 				const equipLabel = c.equipment || c.gateOutEquipment || '—';
 				const locationLabel = `Block ${c.block || 'A'}, Bay ${c.bay || '1'} (${c.row || 'GROUND'})`;
 				const matchedMetaParts = [];
@@ -11942,7 +11954,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				const conditionHtml = `<div class="mt-1 text-[10px] font-semibold text-slate-600">Cond: ${rawSearchText ? highlightInventorySearchTerm(conditionLabel, rawSearchText) : escapeHtml(conditionLabel)}</div>`;
 				return `
                     <tr class="border-b hover:bg-slate-50">
-                        <td class="p-3 font-mono font-bold text-slate-900">${highlightInventorySearchTerm(c.number, rawSearchText)}${matchedMetaHtml}</td>
+                        <td class="p-3 font-mono font-bold text-slate-900">${highlightInventorySearchTerm(c.number, rawSearchText)}${clientBadgeHtml}${matchedMetaHtml}</td>
                         <td class="p-3">${highlightInventorySearchTerm(c.size, rawSearchText)} / ${highlightInventorySearchTerm(c.type || 'Dry', rawSearchText)}</td>
                         <td class="p-3 font-bold">${highlightInventorySearchTerm(c.line, rawSearchText)}</td>
                         <td class="p-3 font-semibold text-slate-800">${rawSearchText ? highlightInventorySearchTerm(equipLabel, rawSearchText) : escapeHtml(equipLabel)}</td>
@@ -13598,12 +13610,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    return true;
 			});
 
+			const showAdminClientTag = currentUserRole === 'admin' && Boolean(
+                container.isClientQr ||
+                container.loggedBy === 'client_qr' ||
+                container.waiverSignature ||
+                container.waiver_signature ||
+                container.status === 'Pending'
+            );
             content.innerHTML = `
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-4 text-white">
                     <div>
-                        <h3 class="text-xl font-bold flex items-center gap-2">
+                        <h3 class="text-xl font-bold flex flex-wrap items-center gap-2">
                             <i class="fa-solid fa-box-open text-sky-400"></i>
                             Merged Gate-In &amp; Gate-Out Details: <span class="font-mono text-amber-300">${escapeHtml(cleanNo)}</span>
+                            ${showAdminClientTag ? '<span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[10px] font-extrabold uppercase"><i class="fa-solid fa-qrcode mr-1"></i>Client Container</span>' : ''}
                         </h3>
                         <p class="text-xs text-slate-300 mt-0.5">
                             Current Status: <strong class="text-white">${escapeHtml(container.status || '—')}</strong> •
