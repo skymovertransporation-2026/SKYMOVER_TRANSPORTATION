@@ -9531,19 +9531,22 @@ Skymover Transport is not liable for charges incurred due to operational constra
             );
             if (!ok) return;
 
-            const cleanNo = String(target.number || '').trim().toUpperCase();
+			const cleanNo = String(target.number || '').trim().toUpperCase();
             target.number = cleanNo;
             target.status = 'Available';
+            const acceptedVanInAmt = Number(target.vanInAmount || 0);
             if (!target.vanInStats || target.vanInStats === 'PENDING_REVIEW') {
-                target.vanInStats = 'PAID';
+                target.vanInStats = acceptedVanInAmt > 0 ? 'PAID' : 'UNPAID';
             }
+            const normalizedAcceptedStats = String(target.vanInStats || '').trim().toUpperCase();
+            const acceptedMovAmount = normalizedAcceptedStats === 'UNPAID' ? 0 : acceptedVanInAmt;
 
             yardDb.containers = (yardDb.containers || []).filter((c, i) => {
                 if (i === index) return true;
                 return !(String(c.number || '').trim().toUpperCase() === cleanNo && c.status === 'Pending');
             });
 
-			if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+            if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
             const hasGateInMov = yardDb.movements.some(
                 m => String(m.kind || '').toUpperCase() === 'GATE-IN' &&
                      String(m.container || '').trim().toUpperCase() === cleanNo
@@ -9569,17 +9572,39 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     bay: target.bay || 'BAY-1',
                     row: target.row || 'GROUND',
                     tier: target.tier || '1',
-                    vanInAmount: Number(target.vanInAmount || 0),
-                    vanInStats: target.vanInStats || 'PAID',
+                    vanInAmount: acceptedVanInAmt,
+                    vanInStats: normalizedAcceptedStats || 'PAID',
                     remarks: target.remarks || '',
-                    amount: Number(target.vanInAmount || 0),
-                    totalAmount: Number(target.vanInAmount || 0),
+                    amount: acceptedMovAmount,
+                    totalAmount: acceptedMovAmount,
                     photos: Array.isArray(target.photos) ? [...target.photos] : []
                 };
                 yardDb.movements.unshift(gateInMovRecord);
                 void insertYardMovementToSupabase(gateInMovRecord);
             }
 
+            if (acceptedVanInAmt > 0 && normalizedAcceptedStats === 'PAID') {
+                if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+                const revDate = target.date || formatIsoToLocalDateTimeInput(new Date().toISOString());
+                const revEir = target.eir || '—';
+                const hasGateInRev = yardDb.revenues.some(
+                    r => String(r.container || '').trim().toUpperCase() === cleanNo &&
+                         String(r.source || '').toLowerCase().includes('gate-in') &&
+                         Number(r.amount || 0) === acceptedVanInAmt
+                );
+                if (!hasGateInRev) {
+                    const gateInRevRecord = {
+                        date: revDate,
+                        source: 'Gate-In Van In Fee',
+                        container: cleanNo,
+                        eir: revEir,
+                        amount: acceptedVanInAmt
+                    };
+                    yardDb.revenues.unshift(gateInRevRecord);
+                    void insertYardRevenueToSupabase(gateInRevRecord);
+                }
+            }
+			
             refreshYard();
             refreshYardDashboard();
             if (typeof renderYardReports === 'function') renderYardReports();
@@ -10968,20 +10993,43 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 document.getElementById('dashTotalRev').innerText = '₱' + totalRev.toLocaleString('en-US', { minimumFractionDigits: 2 });
             }
 
-			const recentBody = document.getElementById('yardRecentBody');
+		const recentBody = document.getElementById('yardRecentBody');
 			if (recentBody) {
 			    const recent = (yardDb.movements || []).slice(0, 100);
-			    recentBody.innerHTML = recent.length ? recent.map(m => `
+			    recentBody.innerHTML = recent.length ? recent.map(m => {
+			        const isGateIn = String(m.kind || '').trim().toUpperCase() === 'GATE-IN';
+			        const matchedContainer = !isGateIn
+			            ? null
+			            : (containers.find(c => String(c.number || '').trim().toUpperCase() === String(m.container || '').trim().toUpperCase()) || null);
+
+			        const rawVanIn = Number(m.vanInAmount ?? matchedContainer?.vanInAmount ?? 0);
+			        const vanInStats = String(m.vanInStats ?? matchedContainer?.vanInStats ?? '').trim().toUpperCase();
+			        const gateInPaidAmount = (vanInStats === 'UNPAID') ? 0 : rawVanIn;
+
+			        const displayAmount = isGateIn
+			            ? (gateInPaidAmount > 0 ? gateInPaidAmount : (Number(m.amount || 0) > 0 ? Number(m.amount || 0) : rawVanIn))
+			            : Number(m.totalAmount ?? m.amount ?? 0);
+
+			        const amountColorClass = isGateIn
+			            ? (displayAmount > 0 && vanInStats !== 'UNPAID' ? 'text-emerald-700' : 'text-slate-700')
+			            : 'text-emerald-700';
+
+			        const statusNoteHtml = (isGateIn && displayAmount > 0 && vanInStats && vanInStats !== 'PAID')
+			            ? `<div class="text-[10px] font-mono text-amber-700">${escapeHtml(vanInStats.replace('_', ' '))}</div>`
+			            : '';
+
+			        return `
 			        <tr class="border-b">
 			            <td class="p-3 font-mono text-[11px]">${m.date ? escapeHtml(new Date(m.date).toLocaleString()) : '—'}</td>
-			            <td class="p-3 font-bold ${m.kind === 'GATE-IN' ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
+			            <td class="p-3 font-bold ${isGateIn ? 'text-sky-700' : 'text-purple-700'}">${escapeHtml(m.kind)}</td>
 			            <td class="p-3 font-mono font-bold">${escapeHtml(m.container)}</td>
 			            <td class="p-3 font-mono">${escapeHtml(m.plate || '—')}</td>
 			            <td class="p-3 font-semibold">${escapeHtml(m.equipment || '—')}</td>
 			            <td class="p-3 font-mono">${escapeHtml(m.eir || '—')}</td>
-			            <td class="p-3 font-bold text-emerald-700">₱${Number(m.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</td>
+			            <td class="p-3 font-bold ${amountColorClass}">₱${Number(displayAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}${statusNoteHtml}</td>
 			        </tr>
-			    `).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
+			    `;
+			    }).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No recent movements logged.</td></tr>';
 			}
 			renderYardCharts({available: availableCount,reserved: reservedCount,damagedHold: damagedCount,pending: pendingCount,pendingGateOut: pendingGateOutCount,released: releasedCount});
         }
@@ -11930,7 +11978,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				    c.waiver_signature ||
 				    c.status === 'Pending'
 				);
-				const clientBadgeHtml = (isAdmin && isClientContainer)
+				const isAdminUnreleasedClientContainer = isAdmin && isClientContainer && c.status !== 'Released';
+				const clientBadgeHtml = isAdminUnreleasedClientContainer
 				    ? `<span class="ml-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-300 text-[9px] font-extrabold uppercase"><i class="fa-solid fa-qrcode"></i> Client QR</span>`
 				    : '';
 				const equipLabel = c.equipment || c.gateOutEquipment || '—';
@@ -12370,6 +12419,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     photos: [...stagedGateInPhotos]
                 };
 
+				const rawVanInAmt = parseFloat(formData.get('vanInAmount'));
+                const cleanVanInAmt = Number.isFinite(rawVanInAmt) && rawVanInAmt > 0 ? rawVanInAmt : 0;
+                const rawVanInStats = String(formData.get('vanInStats') || '').trim().toUpperCase();
+                const normalizedVanInStats = rawVanInStats || (cleanVanInAmt > 0 ? 'PAID' : 'UNPAID');
+                const effectiveMovementAmount = normalizedVanInStats === 'UNPAID' ? 0 : cleanVanInAmt;
+
+                containerData.vanInAmount = cleanVanInAmt;
+                containerData.vanInStats = normalizedVanInStats;
+
                 yardDb.containers.unshift(containerData);
                 await syncYardContainerToSupabase(containerData);
 
@@ -12378,11 +12436,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     kind: 'GATE-IN', container: containerData.number, size: containerData.size, type: containerData.type,
                     line: containerData.line, truckingName: containerData.truckingName, plate: containerData.plate,
                     driver: containerData.driver, eir: containerData.eir, condition: containerData.condition,
-					equipment: containerData.equipment,
+                    equipment: containerData.equipment,
                     status: containerData.status, block: containerData.block, bay: containerData.bay,
-                    row: containerData.row, tier: containerData.tier, vanInAmount: containerData.vanInAmount,
-                    vanInStats: containerData.vanInStats, remarks: containerData.remarks,
-                    amount: containerData.vanInAmount, totalAmount: containerData.vanInAmount,
+                    row: containerData.row, tier: containerData.tier, vanInAmount: cleanVanInAmt,
+                    vanInStats: normalizedVanInStats, remarks: containerData.remarks,
+                    amount: effectiveMovementAmount, totalAmount: effectiveMovementAmount,
                     photos: [...stagedGateInPhotos]
                 };
 
@@ -12390,10 +12448,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 yardDb.movements.unshift(movementRecord);
                 await insertYardMovementToSupabase(movementRecord);
 
-                if (containerData.vanInAmount > 0 && containerData.vanInStats === 'PAID') {
+                if (cleanVanInAmt > 0 && normalizedVanInStats === 'PAID') {
                     const revenueRecord = {
                         date: containerData.date, source: 'Gate-In Van In Fee',
-                        container: containerData.number, eir: containerData.eir || '—', amount: containerData.vanInAmount
+                        container: containerData.number, eir: containerData.eir || '—', amount: cleanVanInAmt
                     };
                     if(!yardDb.revenues) yardDb.revenues = [];
                     yardDb.revenues.unshift(revenueRecord);
@@ -13619,13 +13677,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    return true;
 			});
 
-			const showAdminClientTag = currentUserRole === 'admin' && Boolean(
+			const isClientContainerRecord = Boolean(
                 container.isClientQr ||
                 container.loggedBy === 'client_qr' ||
                 container.waiverSignature ||
                 container.waiver_signature ||
                 container.status === 'Pending'
             );
+			const showAdminClientTag = currentUserRole === 'admin' && isClientContainerRecord && container.status !== 'Released';
             content.innerHTML = `
                 <div class="flex flex-wrap justify-between items-center gap-3 mb-4 text-white">
                     <div>
