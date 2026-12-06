@@ -9359,30 +9359,31 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const { data, error } = await supabaseClient.from('yard_movements').select('*').order('movement_date', { ascending: false });
 				if (!error && Array.isArray(data)) {
                     const cloudMoves = data.map(m => {
-                    const rawLoggedBy = m.logged_by || '';
-                    return {
-                        id: m.id,
-                        loggedBy: rawLoggedBy,
-                        logged_by: rawLoggedBy,
-                        isClientQr: rawLoggedBy === 'client_qr',
-                        date: formatIsoToLocalDateTimeInput(m.movement_date),
-                        kind: m.movement_kind, container: m.container_number, size: m.size || '',
-                        type: m.container_type || '', line: m.shipping_line || '', truckingName: m.trucking_name || '',
-                        plate: m.truck_plate || '', driver: m.driver_name || '', customer: m.customer || '',
-                        eir: m.eir_ref || '', condition: m.condition || '', status: m.status || '',
-                        equipment: m.equipment || '',
-                        block: m.block || '', bay: m.bay || '', row: m.yard_row || '', tier: m.tier || '',
-                        storageFeeType: m.storage_fee_type || '',
-                        storageRate: m.storage_rate !== null && m.storage_rate !== undefined ? Number(m.storage_rate) : null,
-                        storageDays: m.storage_days || 0, vanInAmount: Number(m.van_in_amount || 0),
-                        vanInStats: m.van_in_status || '', vanOutAmount: Number(m.van_out_amount || 0),
-                        amount: Number(m.amount || 0), totalAmount: Number(m.total_amount || m.amount || 0),
-                        gateInToD: m.movement_kind === 'GATE-IN' ? (m.time_of_day || '') : '',
-                        gateOutToD: m.movement_kind === 'GATE-OUT' ? (m.time_of_day || '') : '',
-                        etaDate: formatIsoToLocalDateTimeInput(m.eta_date),
-                        etaPulloutDate: formatIsoToLocalDateTimeInput(m.eta_pullout_date),
-                        remarks: m.remarks || '', photos: Array.isArray(m.photos) ? m.photos : []
-                    }));
+                        const rawLoggedBy = m.logged_by || '';
+                        return {
+                            id: m.id,
+                            loggedBy: rawLoggedBy,
+                            logged_by: rawLoggedBy,
+                            isClientQr: rawLoggedBy === 'client_qr',
+                            date: formatIsoToLocalDateTimeInput(m.movement_date),
+                            kind: m.movement_kind, container: m.container_number, size: m.size || '',
+                            type: m.container_type || '', line: m.shipping_line || '', truckingName: m.trucking_name || '',
+                            plate: m.truck_plate || '', driver: m.driver_name || '', customer: m.customer || '',
+                            eir: m.eir_ref || '', condition: m.condition || '', status: m.status || '',
+                            equipment: m.equipment || '',
+                            block: m.block || '', bay: m.bay || '', row: m.yard_row || '', tier: m.tier || '',
+                            storageFeeType: m.storage_fee_type || '',
+                            storageRate: m.storage_rate !== null && m.storage_rate !== undefined ? Number(m.storage_rate) : null,
+                            storageDays: m.storage_days || 0, vanInAmount: Number(m.van_in_amount || 0),
+                            vanInStats: m.van_in_status || '', vanOutAmount: Number(m.van_out_amount || 0),
+                            amount: Number(m.amount || 0), totalAmount: Number(m.total_amount || m.amount || 0),
+                            gateInToD: m.movement_kind === 'GATE-IN' ? (m.time_of_day || '') : '',
+                            gateOutToD: m.movement_kind === 'GATE-OUT' ? (m.time_of_day || '') : '',
+                            etaDate: formatIsoToLocalDateTimeInput(m.eta_date),
+                            etaPulloutDate: formatIsoToLocalDateTimeInput(m.eta_pullout_date),
+                            remarks: m.remarks || '', photos: Array.isArray(m.photos) ? m.photos : []
+                        };
+                    });
                     const unsyncedLocal = (yardDb.movements || []).filter(
                         localM => localM && (localM.id === undefined || localM.id === null)
                     );
