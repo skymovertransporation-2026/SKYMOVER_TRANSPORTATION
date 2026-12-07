@@ -12484,7 +12484,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                    const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
 			                    if (isRlsDenied) {
 			                        console.warn('Client QR gate_notifications insert blocked by Supabase RLS policy for anon:', error.message);
-			                        showSkymoverNotice('Client QR submission saved locally; enable anon INSERT policy on gate_notifications in Database to sync to cloud.', 'warning');
+			                        showSkymoverNotice('Cloud sync blocked by Supabase RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.', 'error');
+			                        return;
 			                    } else {
 			                        throw error;
 			                    }
@@ -12923,7 +12924,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						        const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
 						        if (isRlsDenied) {
 						            console.warn('Client QR GATE_OUT insert blocked by Supabase RLS policy for anon:', error.message);
-						            showSkymoverNotice('Client QR Gate-Out saved locally; enable anon Client QR Gate-Out INSERT policy on gate_notifications in Supabase to sync to cloud.', 'warning');
+						            showSkymoverNotice('Cloud sync blocked by Supabase RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.', 'error');
+						            return;
 						        } else {
 						            throw error;
 						        }
