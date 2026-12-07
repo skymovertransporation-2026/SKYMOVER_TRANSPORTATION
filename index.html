@@ -12330,14 +12330,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                ...requestPayload
 			            };
 
-			            if (supabaseClient) {
+							if (supabaseClient) {
 			                const { data: insertedRows, error } = await supabaseClient
 			                    .from('gate_notifications')
 			                    .insert([requestPayload])
 			                    .select('id')
 			                    .limit(1);
-			                if (error) throw error;
-			                if (Array.isArray(insertedRows) && insertedRows[0]?.id !== undefined && insertedRows[0]?.id !== null) {
+			                if (error) {
+			                    const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
+			                    if (isRlsDenied) {
+			                        console.warn('Client QR gate_notifications insert blocked by Supabase RLS policy for anon:', error.message);
+			                        showSkymoverNotice('Client QR submission saved locally; enable anon INSERT policy on gate_notifications in Supabase to sync to cloud.', 'warning');
+			                    } else {
+			                        throw error;
+			                    }
+			                } else if (Array.isArray(insertedRows) && insertedRows[0]?.id !== undefined && insertedRows[0]?.id !== null) {
 			                    localQueueItem.id = insertedRows[0].id;
 			                }
 			
@@ -12370,7 +12377,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			
 							const { error: invErr } = await supabaseClient.from('yard_containers').insert([pendingInventoryRow]);
 			                if (invErr) {
-			                    showSkymoverNotice(formatSupabaseUserError(invErr, 'sync pending container to yard inventory'), 'warning');
+			                    const isInvRlsDenied = invErr.code === '42501' || /row-level security|permission denied/i.test(invErr.message || '');
+			                    if (isInvRlsDenied) {
+			                        console.warn('Client QR yard_containers insert blocked by Supabase RLS policy for anon:', invErr.message);
+			                    } else {
+			                        showSkymoverNotice(formatSupabaseUserError(invErr, 'sync pending container to yard inventory'), 'warning');
+			                    }
 			                }
 			            }
 					try {			
@@ -12831,8 +12843,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						        .insert([notifPayload])
 						        .select('id')
 						        .limit(1);
-						    if (error) throw error;
-						    if (Array.isArray(insertedOutRows) && insertedOutRows[0]?.id !== undefined && insertedOutRows[0]?.id !== null) {
+						    if (error) {
+						        const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
+						        if (isRlsDenied) {
+						            console.warn('Client QR GATE_OUT insert blocked by Supabase RLS policy for anon:', error.message);
+						            showSkymoverNotice('Client QR Gate-Out saved locally; enable anon Client QR Gate-Out INSERT policy on gate_notifications in Supabase to sync to cloud.', 'warning');
+						        } else {
+						            throw error;
+						        }
+						    } else if (Array.isArray(insertedOutRows) && insertedOutRows[0]?.id !== undefined && insertedOutRows[0]?.id !== null) {
 						        localOutQueueItem.id = insertedOutRows[0].id;
 						    }
 						}
