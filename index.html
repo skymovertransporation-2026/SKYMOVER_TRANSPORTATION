@@ -12497,12 +12497,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                throw new Error('Cloud database connection is unavailable. Please try again.');
 			            }
 
-			            const { data: insertedRows, error } = await supabaseClient
-			                .from('gate_notifications')
-			                .insert([requestPayload])
-			                .select('id')
-			                .limit(1);
-
+						const { error } = await supabaseClient
+						    .from('gate_notifications')
+						    .insert([requestPayload]);
+						
 			            if (error) {
 			                const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
 			                if (isRlsDenied) {
