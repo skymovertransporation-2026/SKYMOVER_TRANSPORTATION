@@ -12385,8 +12385,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                    }
 			                }
 			            }
-					try {			
-			            await sendGateInEmailNotification({
+						const gateInEmailSnapshot = {
 			                number: containerNo,
 			                size: requestPayload.size,
 			                type: requestPayload.container_type,
@@ -12408,10 +12407,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                waiverSignedAt: signedAtIso,
 			                remarks: requestPayload.remarks,
 			                photos: [...stagedGateInPhotos]
-			            });
-						} catch (mailErr) {
-						    console.warn('Client QR Gate-In email notice:', mailErr?.message || mailErr);
-						}
+			            };
 						
 						if (!Array.isArray(pendingClientGateNotifications)) pendingClientGateNotifications = [];
 						const alreadyQueued = pendingClientGateNotifications.some(
@@ -12465,6 +12461,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 						clearGateInFormAndPhotos();
 						showSkymoverNotice(`Gate-In request (${containerNo}) submitted for Yard Personnel review.`, 'success');
+
+						void sendGateInEmailNotification(gateInEmailSnapshot).catch(mailErr => {
+						    console.warn('Client QR Gate-In email notice:', mailErr?.message || mailErr);
+						});
                     } catch (err) {
                         console.warn('Client QR Gate-In notice:', err?.message || err);
                         showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-In request'), 'error');
@@ -12750,13 +12750,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			document.getElementById('calcTotalAmount').value = (storageTotal + vanOutAmount + unpaidVanInToAdd).toFixed(2);
         }
 
-        async function handleYardGateOut(e) {
+		async function handleYardGateOut(e) {
             e.preventDefault();
-			if (pendingUploadsCount > 0) {
-                alert('⏳ Photos are still uploading to Cloud Storage. Please wait a second and click Submit again.');
-                return;
+            if (pendingUploadsCount > 0 || activePhotoUploadPromises.size > 0) {
+                await Promise.allSettled(Array.from(activePhotoUploadPromises));
             }
-
+	
             if (!requireYardOperationExecution("confirm container Gate-Out")) return;
 
             const form = document.getElementById('yardGateOutForm');
