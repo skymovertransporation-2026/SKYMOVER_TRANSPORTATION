@@ -12942,8 +12942,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						if (error) {
 						    const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
 						    if (isRlsDenied) {
-						        console.warn('Client QR GATE_OUT insert blocked by Supabase RLS policy for anon:', error.message);
-						        throw new Error('Cloud sync blocked by Supabase RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.');
+						        console.warn('Client QR GATE_OUT insert blocked by Database RLS policy for anon:', error.message);
+						        throw new Error('Cloud sync blocked by Database RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.');
 						    }
 						    throw error;
 						}
