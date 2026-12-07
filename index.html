@@ -2633,18 +2633,33 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const stripped = stripLargeBase64ForCache(dataObj);
             if (!stripped || typeof stripped !== 'object') return stripped;
 
-            // Keep full records in memory & Supabase, while trimming heavy arrays/photo metadata in localStorage if needed
+            // Keep full records in memory & Supabase; keep localStorage cache lean so quota is never exceeded
             if (Array.isArray(stripped.movements)) {
-                stripped.movements = stripped.movements.map(m => ({ ...m, photos: [] }));
+                stripped.movements = stripped.movements.slice(0, 150).map(m => ({
+                    ...m,
+                    photos: [],
+                    remarks: typeof m?.remarks === 'string' ? m.remarks.slice(0, 120) : ''
+                }));
             }
             if (Array.isArray(stripped.containers)) {
-                stripped.containers = stripped.containers.map(c => ({ ...c, photos: [], releasePhotos: [] }));
+                stripped.containers = stripped.containers.slice(0, 200).map(c => {
+                    const { pendingGateOut, rejectedGateOut, ...rest } = c || {};
+                    return {
+                        ...rest,
+                        photos: [],
+                        releasePhotos: [],
+                        remarks: typeof rest.remarks === 'string' ? rest.remarks.slice(0, 120) : ''
+                    };
+                });
             }
             if (Array.isArray(stripped.revenues)) {
-                stripped.revenues = stripped.revenues.map(r => {
+                stripped.revenues = stripped.revenues.slice(0, 200).map(r => {
                     const { dataUrl, localPreviewUrl, ...rest } = r || {};
                     return rest;
                 });
+            }
+            if (Array.isArray(stripped.expenses)) {
+                stripped.expenses = stripped.expenses.slice(0, 200);
             }
             return stripped;
         }
@@ -9429,10 +9444,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }
         }
 
-		async function fetchYardMovementsFromSupabase(skipRender = false) {
-            if (!supabaseClient) return;
-            try {
-                const { data, error } = await supabaseClient.from('yard_movements').select('*').order('movement_date', { ascending: false });
+			async function fetchYardMovementsFromSupabase(skipRender = false) {
+			            if (!supabaseClient) return;
+			            try {
+			                const { data, error } = await supabaseClient
+			                    .from('yard_movements')
+			                    .select('*')
+			                    .order('movement_date', { ascending: false })
+			                    .limit(200);
 				if (!error && Array.isArray(data)) {
                     const cloudMoves = data.map(m => {
                         const rawLoggedBy = m.logged_by || '';
