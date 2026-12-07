@@ -1982,7 +1982,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 							truckingName: c.trucking_name || c.truckingName || '',
 							plate: c.truck_plate || c.truck_plate_number || c.plate || '',
 							driver: c.driver_name || c.driver || '',
-							equipment: c.equipment || c.gate_out_equipment || c.gateOutEquipment || '',
+							equipment: c.equipment || c.gate_in_equipment || c.gate_out_equipment || c.gateOutEquipment || '',
                             condition: c.condition || 'Good',
                             status: c.status || 'Pending',
                             block: c.block || 'A',
@@ -2010,6 +2010,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 resultEl.classList.remove('hidden');
 
                 if (!record) {
+					window.lastClientQrSearchRecord = null;
                     resultEl.innerHTML = `
                         <div class="bg-amber-950/40 border border-amber-500/40 rounded-xl p-4 text-xs text-amber-200">
                             <i class="fa-solid fa-circle-info mr-1.5 text-amber-400"></i>
@@ -11812,8 +11813,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     remarks: remarksStr,
                     photos: outPhotos
                 };
-                yardDb.movements.unshift(gateOutMovRecord);
+				yardDb.movements.unshift(gateOutMovRecord);
                 void insertYardMovementToSupabase(gateOutMovRecord);
+
+                if (computedBillTotal > 0) {
+                    if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+                    const gateOutRevRecord = {
+                        date: gateOutDateStr,
+                        source: 'Gate-Out & Storage Fee',
+                        container: containerNo,
+                        amount: computedBillTotal
+                    };
+                    yardDb.revenues.unshift(gateOutRevRecord);
+                    void insertYardRevenueToSupabase(gateOutRevRecord);
+                }
             }
 
 			pendingClientGateNotifications = (pendingClientGateNotifications || []).filter((_, i) => i !== idx);
