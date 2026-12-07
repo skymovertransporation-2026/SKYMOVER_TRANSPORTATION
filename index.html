@@ -11345,8 +11345,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 let dbAcceptedCount = 0;
                 let dbRejectedCount = 0;
 
-                pendingClientGateNotifications = allRows.filter(row => {
-                    const st = String(row.review_status || row.status || '').toUpperCase();
+				pendingClientGateNotifications = allRows.filter(row => {
+                    const st = String(row.status || '').toUpperCase();
                     if (st === 'ACCEPTED') {
                         dbAcceptedCount++;
                         return false;
@@ -12478,9 +12478,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						void sendGateInEmailNotification(gateInEmailSnapshot).catch(mailErr => {
 						    console.warn('Client QR Gate-In email notice:', mailErr?.message || mailErr);
 						});
-                    } catch (err) {
+					} catch (err) {
                         console.warn('Client QR Gate-In notice:', err?.message || err);
                         showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-In request'), 'error');
+                        return;
                     } finally {
                         if (submitBtn) {
                             submitBtn.disabled = false;
