@@ -11004,7 +11004,49 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (document.getElementById('yardReleasedCount')) document.getElementById('yardReleasedCount').innerText = releasedCount;
 			const normalizeMoveKind = (val) => String(val || '').trim().toUpperCase().replace(/_/g, '-');
 
-            const qrPendingItems = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+			const notifPendingItems = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+            const seenQrKeys = new Set();
+            const qrPendingItems = [];
+
+            notifPendingItems.forEach(r => {
+                const cNo = String(r?.container_number || '').trim().toUpperCase();
+                const mType = String(r?.movement_type || 'GATE_IN').trim().toUpperCase();
+                const key = `${cNo}|${mType}`;
+                if (!seenQrKeys.has(key)) {
+                    seenQrKeys.add(key);
+                    qrPendingItems.push(r);
+                }
+            });
+
+            containers.forEach(c => {
+                const isPendingStatus = c.status === 'Pending' || c.status === 'Pending Gate-Out';
+                const isQrOrigin = Boolean(c.isClientQr || c.loggedBy === 'client_qr' || c.logged_by === 'client_qr' || c.waiverSignature || c.waiver_signature);
+                if (!isPendingStatus || !isQrOrigin) return;
+
+                const cNo = String(c.number || '').trim().toUpperCase();
+                const mType = c.status === 'Pending Gate-Out' ? 'GATE_OUT' : 'GATE_IN';
+                const key = `${cNo}|${mType}`;
+                if (!seenQrKeys.has(key)) {
+                    seenQrKeys.add(key);
+                    qrPendingItems.push({
+                        id: c.id || `yard-qr-${cNo}-${mType}`,
+                        movement_type: mType,
+                        container_number: cNo,
+                        size: c.size || '—',
+                        container_type: c.type || 'Dry',
+                        shipping_line: c.line || '—',
+                        truck_plate_number: c.plate || '—',
+                        driver_name: c.driver || '',
+                        equipment: c.equipment || c.gateOutEquipment || '',
+                        release_to_customer: c.releaseCustomer || '',
+                        waiver_signature: c.waiverSignature || c.waiver_signature || '',
+                        status: c.status,
+                        remarks: c.remarks || '',
+                        photos: Array.isArray(c.photos) ? c.photos : []
+                    });
+                }
+            });
+
             const qrPendingTotal = qrPendingItems.length;
             const qrGateInCount = qrPendingItems.filter(r => {
                 const t = normalizeMoveKind(r?.movement_type);
@@ -11383,7 +11425,49 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const tbody = document.getElementById('clientGateNotificationsBody');
             if (!tbody) return;
 
-			const pendingList = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+			const baseNotifList = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+            const seenListKeys = new Set();
+            const pendingList = [];
+
+            baseNotifList.forEach(r => {
+                const cNo = String(r?.container_number || '').trim().toUpperCase();
+                const mType = String(r?.movement_type || 'GATE_IN').trim().toUpperCase();
+                const key = `${cNo}|${mType}`;
+                if (!seenListKeys.has(key)) {
+                    seenListKeys.add(key);
+                    pendingList.push(r);
+                }
+            });
+
+            (Array.isArray(yardDb?.containers) ? yardDb.containers : []).forEach(c => {
+                const isPendingStatus = c.status === 'Pending' || c.status === 'Pending Gate-Out';
+                const isQrOrigin = Boolean(c.isClientQr || c.loggedBy === 'client_qr' || c.logged_by === 'client_qr' || c.waiverSignature || c.waiver_signature);
+                if (!isPendingStatus || !isQrOrigin) return;
+
+                const cNo = String(c.number || '').trim().toUpperCase();
+                const mType = c.status === 'Pending Gate-Out' ? 'GATE_OUT' : 'GATE_IN';
+                const key = `${cNo}|${mType}`;
+                if (!seenListKeys.has(key)) {
+                    seenListKeys.add(key);
+                    pendingList.push({
+                        id: c.id || `yard-qr-${cNo}-${mType}`,
+                        movement_type: mType,
+                        container_number: cNo,
+                        size: c.size || '—',
+                        container_type: c.type || 'Dry',
+                        shipping_line: c.line || '—',
+                        truck_plate_number: c.plate || '—',
+                        driver_name: c.driver || '',
+                        equipment: c.equipment || c.gateOutEquipment || '',
+                        release_to_customer: c.releaseCustomer || '',
+                        waiver_signature: c.waiverSignature || c.waiver_signature || '',
+                        status: c.status,
+                        remarks: c.remarks || '',
+                        photos: Array.isArray(c.photos) ? c.photos : []
+                    });
+                }
+            });
+
             const badge = document.getElementById('clientQrPendingCountBadge');
             if (badge) badge.textContent = String(pendingList.length);
             const dashQrBadge = document.getElementById('yardDashboardClientQrPendingCount');
@@ -11485,8 +11569,56 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }).join('');
         }
 
+		function getUnifiedPendingClientQrList() {
+            const notifPendingItems = Array.isArray(pendingClientGateNotifications) ? pendingClientGateNotifications : [];
+            const seenKeys = new Set();
+            const unified = [];
+
+            notifPendingItems.forEach(r => {
+                const cNo = String(r?.container_number || '').trim().toUpperCase();
+                const mType = String(r?.movement_type || 'GATE_IN').trim().toUpperCase();
+                const key = `${cNo}|${mType}`;
+                if (!seenKeys.has(key)) {
+                    seenKeys.add(key);
+                    unified.push(r);
+                }
+            });
+
+            (Array.isArray(yardDb?.containers) ? yardDb.containers : []).forEach(c => {
+                const isPendingStatus = c.status === 'Pending' || c.status === 'Pending Gate-Out';
+                const isQrOrigin = Boolean(c.isClientQr || c.loggedBy === 'client_qr' || c.logged_by === 'client_qr' || c.waiverSignature || c.waiver_signature);
+                if (!isPendingStatus || !isQrOrigin) return;
+
+                const cNo = String(c.number || '').trim().toUpperCase();
+                const mType = c.status === 'Pending Gate-Out' ? 'GATE_OUT' : 'GATE_IN';
+                const key = `${cNo}|${mType}`;
+                if (!seenKeys.has(key)) {
+                    seenKeys.add(key);
+                    unified.push({
+                        id: c.id || `yard-qr-${cNo}-${mType}`,
+                        movement_type: mType,
+                        container_number: cNo,
+                        size: c.size || '—',
+                        container_type: c.type || 'Dry',
+                        shipping_line: c.line || '—',
+                        truck_plate_number: c.plate || '—',
+                        driver_name: c.driver || '',
+                        equipment: c.equipment || c.gateOutEquipment || '',
+                        release_to_customer: c.releaseCustomer || '',
+                        waiver_signature: c.waiverSignature || c.waiver_signature || '',
+                        status: c.status,
+                        remarks: c.remarks || '',
+                        photos: Array.isArray(c.photos) ? c.photos : []
+                    });
+                }
+            });
+
+            return unified;
+        }
+
 		function openClientGateNotificationModal(idx) {
-            const req = pendingClientGateNotifications[idx];
+            const unifiedList = getUnifiedPendingClientQrList();
+            const req = unifiedList[idx];
             if (!req) {
                 showSkymoverNotice('Pending Client QR submission not found.', 'warning');
                 return;
