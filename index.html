@@ -9519,7 +9519,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     movement_date: m.date ? new Date(m.date).toISOString() : new Date().toISOString(),
                     eta_date: m.etaDate ? new Date(m.etaDate).toISOString() : null,
                     eta_pullout_date: m.etaPulloutDate ? new Date(m.etaPulloutDate).toISOString() : null,
-                    remarks: m.remarks || null, photos: Array.isArray(m.photos) ? m.photos : [],
+                    remarks: m.remarks || null, photos: sanitizePhotosForPayload(m.photos),
                     logged_by: isClientQrMode ? 'client_qr' : (currentUser ? currentUser.email : 'system')
                 };
 
