@@ -12498,20 +12498,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			            }
 
 						const { error } = await supabaseClient
-						    .from('gate_notifications')
-						    .insert([requestPayload]);
-						
+			                .from('gate_notifications')
+			                .insert([requestPayload]);
+
 			            if (error) {
 			                const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
 			                if (isRlsDenied) {
-			                    console.warn('Client QR gate_notifications insert blocked by Supabase RLS policy for anon:', error.message);
-			                    throw new Error('Cloud sync blocked by Supabase RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.');
+			                    console.warn('Client QR gate_notifications insert blocked by Database RLS policy for anon:', error.message);
+			                    throw new Error('Cloud sync blocked by Database RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.');
 			                }
 			                throw error;
-			            }
-
-			            if (Array.isArray(insertedRows) && insertedRows[0]?.id !== undefined && insertedRows[0]?.id !== null) {
-			                localQueueItem.id = insertedRows[0].id;
 			            }
 						
 						const gateInEmailSnapshot = {
@@ -12939,11 +12935,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						    throw new Error('Cloud database connection is unavailable. Please try again.');
 						}
 
-						const { data: insertedOutRows, error } = await supabaseClient
+						const { error } = await supabaseClient
 						    .from('gate_notifications')
-						    .insert([notifPayload])
-						    .select('id')
-						    .limit(1);
+						    .insert([notifPayload]);
 
 						if (error) {
 						    const isRlsDenied = error.code === '42501' || /row-level security|permission denied/i.test(error.message || '');
@@ -12952,10 +12946,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						        throw new Error('Cloud sync blocked by Supabase RLS on gate_notifications. Enable anon INSERT policy so Yard staff see it after refresh.');
 						    }
 						    throw error;
-						}
-
-						if (Array.isArray(insertedOutRows) && insertedOutRows[0]?.id !== undefined && insertedOutRows[0]?.id !== null) {
-						    localOutQueueItem.id = insertedOutRows[0].id;
 						}
 						
 						try {
