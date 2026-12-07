@@ -12474,7 +12474,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                ...requestPayload
 			            };
 
-							if (supabaseClient) {
+						if (supabaseClient) {
 			                const { data: insertedRows, error } = await supabaseClient
 			                    .from('gate_notifications')
 			                    .insert([requestPayload])
@@ -12490,43 +12490,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                    }
 			                } else if (Array.isArray(insertedRows) && insertedRows[0]?.id !== undefined && insertedRows[0]?.id !== null) {
 			                    localQueueItem.id = insertedRows[0].id;
-			                }
-			
-							const pendingInventoryRow = {
-			                    container_number: containerNo,
-			                    size: formData.get('size'),
-			                    container_type: formData.get('type') || 'Dry',
-			                    shipping_line: formData.get('line'),
-			                    trucking_name: (formData.get('truckingName') || '').trim(),
-			                    truck_plate: (formData.get('plate') || '').trim().toUpperCase(),
-			                    driver_name: (formData.get('driver') || '').trim(),
-			                    equipment: equipmentVal || null,
-			                    condition: formData.get('condition') || 'Good',
-			                    status: 'Pending',
-			                    block: formData.get('block') || 'A',
-			                    bay: formData.get('bay') || 'BAY-1',
-			                    yard_row: formData.get('row') || 'GROUND',
-			                    tier: formData.get('tier') || '1',
-			                    van_in_amount: 0,
-			                    van_in_status: 'PENDING_REVIEW',
-			                    van_out_amount: 0,
-			                    gate_in_date: formData.get('date') ? new Date(formData.get('date')).toISOString() : null,
-			                    eta_date: formData.get('etaDate') ? new Date(formData.get('etaDate')).toISOString() : null,
-			                    gate_in_tod: formData.get('gateInToD') || 'MORNING',
-			                    remarks: (formData.get('remarks') || '').trim(),
-			                    photos: [...stagedGateInPhotos],
-			                    logged_by: 'client_qr',
-			                    updated_at: new Date().toISOString()
-			                };
-			
-							const { error: invErr } = await supabaseClient.from('yard_containers').insert([pendingInventoryRow]);
-			                if (invErr) {
-			                    const isInvRlsDenied = invErr.code === '42501' || /row-level security|permission denied/i.test(invErr.message || '');
-			                    if (isInvRlsDenied) {
-			                        console.warn('Client QR yard_containers insert blocked by Supabase RLS policy for anon:', invErr.message);
-			                    } else {
-			                        showSkymoverNotice(formatSupabaseUserError(invErr, 'sync pending container to yard inventory'), 'warning');
-			                    }
 			                }
 			            }
 						const gateInEmailSnapshot = {
@@ -12566,41 +12529,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						}
 						renderClientGateNotificationsTable();
 						refreshYardDashboard();
-			            if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
+						if (typeof clientQrSubmissionStats === 'object' && clientQrSubmissionStats !== null) {
 			                clientQrSubmissionStats.pending = pendingClientGateNotifications.length;
 			                clientQrSubmissionStats.all = Number(clientQrSubmissionStats.all || 0) + 1;
 			            }
 
-						if (!Array.isArray(yardDb.containers)) yardDb.containers = [];
-			            const existingPendingIdx = yardDb.containers.findIndex(
-			                c => String(c.number || '').trim().toUpperCase() === containerNo && c.status !== 'Released'
-			            );
-						if (existingPendingIdx === -1) {
-			                yardDb.containers.unshift({
-			                    number: containerNo,
-			                    size: requestPayload.size,
-			                    type: requestPayload.container_type,
-			                    line: requestPayload.shipping_line,
-			                    truckingName: requestPayload.trucking_name,
-			                    plate: requestPayload.truck_plate_number,
-			                    driver: requestPayload.driver_name,
-			                    equipment: requestPayload.equipment || '',
-			                    condition: requestPayload.condition,
-			                    status: 'Pending',
-			                    block: requestPayload.block,
-			                    bay: requestPayload.bay,
-			                    row: requestPayload.yard_row,
-			                    tier: requestPayload.tier,
-			                    vanInAmount: 0,
-			                    vanInStats: 'PENDING_REVIEW',
-			                    vanOutAmount: 0,
-			                    date: formatIsoToLocalDateTimeInput(requestPayload.gate_in_date),
-			                    etaDate: formatIsoToLocalDateTimeInput(requestPayload.eta_date),
-			                    gateInToD: requestPayload.gate_in_tod,
-			                    remarks: requestPayload.remarks,
-			                    photos: [...stagedGateInPhotos]
-			                });
-			            }
 			            safeLocalStorageSet(YARD_KEY, yardDb);
 
 						clearGateInFormAndPhotos();
