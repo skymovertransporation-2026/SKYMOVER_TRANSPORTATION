@@ -11341,11 +11341,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     return;
                 }
 
-				const allRows = Array.isArray(data) ? data : [];
+			const allRows = Array.isArray(data) ? data : [];
                 let dbAcceptedCount = 0;
                 let dbRejectedCount = 0;
 
-				pendingClientGateNotifications = allRows.filter(row => {
+                pendingClientGateNotifications = allRows.filter(row => {
                     const st = String(row.status || '').toUpperCase();
                     if (st === 'ACCEPTED') {
                         dbAcceptedCount++;
@@ -11521,8 +11521,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             <i class="fa-solid fa-qrcode text-sky-400"></i>
                             Client QR Submission (${escapeHtml(req.movement_type || 'GATE_IN')}): <span class="font-mono text-amber-300">${escapeHtml(cleanNo)}</span>
                         </h3>
-                        <p class="text-xs text-slate-300 mt-0.5">
-                            Status: <strong class="text-white">${escapeHtml(req.review_status || req.status || 'Pending Review')}</strong>
+						<p class="text-xs text-slate-300 mt-0.5">
+                            Status: <strong class="text-white">${escapeHtml(req.status || 'Pending Review')}</strong>
                         </p>
                     </div>
                     <button type="button" onclick="closeSubModule()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-700">
@@ -12337,7 +12337,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						const tempId = `local-qr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 			            const localQueueItem = {
 			                id: tempId,
-			                review_status: 'PENDING',
 			                status: 'Pending',
 			                created_at: signedAtIso,
 			                ...requestPayload
@@ -12791,17 +12790,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		                return;
 		            }
 		
-		            const hasLocalPendingGateOut =
+						const hasLocalPendingGateOut =
 		                (Array.isArray(yardDb?.containers) && yardDb.containers.some(c =>
 		                    String(c.number || '').trim().toUpperCase() === containerNo &&
 		                    String(c.status || '').trim() === 'Pending Gate-Out'
 		                )) ||
-		                (Array.isArray(pendingClientGateNotifications) && pendingClientGateNotifications.some(n => {
-		                    const sameNo = String(n.container_number || '').trim().toUpperCase() === containerNo;
-		                    const isOut = String(n.movement_type || '').trim().toUpperCase() === 'GATE_OUT';
-		                    const rev = String(n.review_status || n.status || 'PENDING').trim().toUpperCase();
-		                    return sameNo && isOut && rev !== 'ACCEPTED' && rev !== 'REJECTED';
-		                }));
+							(Array.isArray(pendingClientGateNotifications) && pendingClientGateNotifications.some(n => {
+								const sameNo = String(n.container_number || '').trim().toUpperCase() === containerNo;
+								const isOut = String(n.movement_type || '').trim().toUpperCase() === 'GATE_OUT';
+								const rev = String(n.status || 'PENDING').trim().toUpperCase();
+								return sameNo && isOut && rev !== 'ACCEPTED' && rev !== 'REJECTED';
+							}));
 		
 		            if (hasLocalPendingGateOut) {
 		                showSkymoverNotice(`Duplicate Gate-Out blocked: Container ${escapeHtml(containerNo)} already has a pending Gate-Out request.`, 'warning');
@@ -12841,15 +12840,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			                photos: [...stagedGateOutPhotos]
 			            };
 			
-						const tempOutId = `local-qr-out-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-			            const localOutQueueItem = {
-			                id: tempOutId,
-			                review_status: 'PENDING',
-			                status: 'Pending',
-			                created_at: new Date().toISOString(),
-			                ...notifPayload
-			            };
-
+							const tempOutId = `local-qr-out-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+							const localOutQueueItem = {
+							id: tempOutId,
+							status: 'Pending',
+							created_at: new Date().toISOString(),
+							...notifPayload
+							};
+						
 						if (supabaseClient) {
 						    const { data: insertedOutRows, error } = await supabaseClient
 						        .from('gate_notifications')
@@ -12907,9 +12905,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
 						if (daysEl) daysEl.value = '0';
 						if (totalEl) totalEl.value = '0.00';
 						showSkymoverNotice(`Gate-Out request (${containerNo}) submitted for Yard Personnel review.`, 'success');
-                    } catch (err) {
+					} catch (err) {
                         console.warn('Client QR Gate-Out notice:', err?.message || err);
                         showSkymoverNotice(formatSupabaseUserError(err, 'submit Gate-Out request'), 'error');
+                        return;
                     } finally {
                         if (submitBtn) {
                             submitBtn.disabled = false;
