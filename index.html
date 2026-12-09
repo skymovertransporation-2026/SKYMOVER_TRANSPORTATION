@@ -2725,14 +2725,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
         function deduplicateArrayByKey(arr, keyFn) {
             if (!Array.isArray(arr)) return [];
             const seen = new Set();
-            return arr.filter(item => {
-                if (!item) return false;
+            const keptReversed = [];
+            for (let i = arr.length - 1; i >= 0; i--) {
+                const item = arr[i];
+                if (!item) continue;
                 const k = keyFn(item);
-                if (!k) return true;
-                if (seen.has(k)) return false;
+                if (!k) {
+                    keptReversed.push(item);
+                    continue;
+                }
+                if (seen.has(k)) continue;
                 seen.add(k);
-                return true;
-            });
+                keptReversed.push(item);
+            }
+            return keptReversed.reverse();
         }
 
         // ==========================================
@@ -3908,42 +3914,35 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const s = String(val).trim();
                 const d = new Date(s);
                 if (!isNaN(d.getTime())) {
-                    return d.toISOString();
+                    return new Date(Math.floor(d.getTime() / 1000) * 1000).toISOString();
                 }
                 return s;
             };
 
-            // 4. Empty Container Master Inventory (5 unique columns: number, date, gateOutDate, plate, status)
+			// 4. Empty Container Master Inventory (3 unique columns: Container Number, Date/Time, Amount)
             yardDb.containers = deduplicateArrayByKey(yardDb.containers, c => {
                 const col1Number = (c.number || '').trim().toUpperCase();
-                const col2GateIn = normDt5(c.date);
-                const col3GateOut = c.gateOutDate ? normDt5(c.gateOutDate) : 'ACTIVE';
-                const col4Plate = (c.plate || '').trim().toUpperCase();
-                const col5Status = (c.status || '').trim().toLowerCase();
-                return `cnt5:${col1Number}|${col2GateIn}|${col3GateOut}|${col4Plate}|${col5Status}`;
+                const col2Date = normDt5(c.date);
+                const rawAmount = Number(c.totalBilledAmount ?? c.vanOutAmount ?? c.vanInAmount ?? 0);
+                const col3Amount = (Number.isFinite(rawAmount) ? rawAmount : 0).toFixed(2);
+                return `cnt3:${col1Number}|${col2Date}|${col3Amount}`;
             });
 
-            // 2 & 3. Full Movement History & Recent Yard Movements (5 unique columns: date, kind, container, plate, equipment)
+			// 2 & 3. Full Movement History & Recent Yard Movements (3 unique columns: Container Number, Date/Time, Amount)
             yardDb.movements = deduplicateArrayByKey(yardDb.movements, m => {
-                const col1Date = normDt5(m.date);
-                const col2Kind = (m.kind || '').trim().toUpperCase();
-                const col3Container = (m.container || '').trim().toUpperCase();
-                const col4Plate = (m.plate || '').trim().toUpperCase();
-                const col5Equip = (m.equipment || '').trim().toLowerCase();
-                return `mov5:${col1Date}|${col2Kind}|${col3Container}|${col4Plate}|${col5Equip}`;
+                const col1Container = (m.container || '').trim().toUpperCase();
+                const col2Date = normDt5(m.date);
+                const rawAmount = Number(m.totalAmount ?? m.amount ?? 0);
+                const col3Amount = (Number.isFinite(rawAmount) ? rawAmount : 0).toFixed(2);
+                return `mov3:${col1Container}|${col2Date}|${col3Amount}`;
             });
 
-            // 1. Yard Revenue History (5 unique columns: date, source, container, equipment, amount)
+			// 1. Yard Revenue History (3 unique columns: Container Number, Date/Time, Amount)
             yardDb.revenues = deduplicateArrayByKey(yardDb.revenues, r => {
-                const col1Date = normDt5(r.date);
-                const col2Source = (r.source || '').trim().toLowerCase();
-                const col3Container = (r.container || '').trim().toUpperCase();
-                const equipVal = typeof resolveRevenueEquipmentType === 'function'
-                    ? resolveRevenueEquipmentType(r)
-                    : (r.equipment || '');
-                const col4Equip = String(equipVal || '').trim().toLowerCase();
-                const col5Amount = Number(r.amount || 0).toFixed(2);
-                return `rev5:${col1Date}|${col2Source}|${col3Container}|${col4Equip}|${col5Amount}`;
+                const col1Container = (r.container || '').trim().toUpperCase();
+                const col2Date = normDt5(r.date);
+                const col3Amount = Number(r.amount || 0).toFixed(2);
+                return `rev3:${col1Container}|${col2Date}|${col3Amount}`;
             });
             yardDb.expenses = deduplicateArrayByKey(yardDb.expenses, ex => {
                 if (ex.id !== undefined && ex.id !== null) return `id:${ex.id}`;
@@ -9211,7 +9210,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         .select('id, status');
                     if (updErr) {
                         if (isPgUniqueViolation(updErr)) {
-                            console.info('Duplicate yard_containers state skipped by 5-column unique index:', cleanNumber);
+                            console.info('Duplicate yard_containers state skipped by 3-column unique index:', cleanNumber);
                             return true;
                         }
                         showSkymoverNotice(formatSupabaseUserError(updErr, 'update yard container in cloud'), 'warning');
@@ -9224,11 +9223,32 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     return true;
                 }
 
+				const hydrateExistingContainerId = async () => {
+                    if (isPersistedSupabaseId(c.id)) return;
+                    try {
+                        let q = supabaseClient
+                            .from('yard_containers')
+                            .select('id')
+                            .eq('container_number', cleanNumber);
+                        if (payload.gate_in_date) {
+                            q = q.eq('gate_in_date', payload.gate_in_date);
+                        }
+                        const { data: existingRow } = await q
+                            .order('created_at', { ascending: false })
+                            .limit(1)
+                            .maybeSingle();
+                        if (existingRow && existingRow.id) {
+                            c.id = existingRow.id;
+                        }
+                    } catch (_) {}
+                };
+
                 if (isClientQrMode) {
                     const { error: qrInsErr } = await supabaseClient.from('yard_containers').insert(payload);
                     if (qrInsErr) {
                         if (isPgUniqueViolation(qrInsErr)) {
-                            console.info('Duplicate yard_containers row skipped by 5-column unique index:', cleanNumber);
+                            console.info('Duplicate yard_containers row skipped by 3-column unique index:', cleanNumber);
+                            await hydrateExistingContainerId();
                             return true;
                         }
                         showSkymoverNotice(formatSupabaseUserError(qrInsErr, 'insert yard container from Client QR'), 'warning');
@@ -9244,7 +9264,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     .single();
                 if (insErr) {
                     if (isPgUniqueViolation(insErr)) {
-                        console.info('Duplicate yard_containers row skipped by 5-column unique index:', cleanNumber);
+                        console.info('Duplicate yard_containers row skipped by 3-column unique index:', cleanNumber);
+                        await hydrateExistingContainerId();
                         return true;
                     }
                     showSkymoverNotice(formatSupabaseUserError(insErr, 'insert yard container into cloud'), 'warning');
@@ -9343,12 +9364,22 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         };
                     });
 
-					const currentLocalContainers = Array.isArray(yardDb?.containers) ? yardDb.containers : [];
-                    const pendingLocalOnly = currentLocalContainers.filter(localItem => !localItem || !localItem.id);
+					const makeCnt3Key = (c) => {
+                        const cNo = String(c?.number || '').trim().toUpperCase();
+                        const rawDt = String(c?.date || '').trim();
+                        const parsedMs = rawDt ? new Date(rawDt).getTime() : NaN;
+                        const dtKey = !Number.isNaN(parsedMs) ? new Date(Math.floor(parsedMs / 1000) * 1000).toISOString() : rawDt;
+                        const rawAmt = Number(c?.totalBilledAmount ?? c?.vanOutAmount ?? c?.vanInAmount ?? 0);
+                        const amtKey = (Number.isFinite(rawAmt) ? rawAmt : 0).toFixed(2);
+                        return `${cNo}|${dtKey}|${amtKey}`;
+                    };
                     const cloudIds = new Set(cloudContainers.map(c => String(c.id)));
-                    const remainingLocal = pendingLocalOnly.filter(l => !l.id || !cloudIds.has(String(l.id)));
+                    const cloudCnt3Keys = new Set(cloudContainers.map(makeCnt3Key));
+                    const remainingLocal = (Array.isArray(yardDb?.containers) ? yardDb.containers : []).filter(
+                        l => l && (!l.id || !cloudIds.has(String(l.id))) && !cloudCnt3Keys.has(makeCnt3Key(l))
+                    );
 
-					yardDb.containers = [...cloudContainers, ...remainingLocal];
+                    yardDb.containers = [...cloudContainers, ...remainingLocal];
                     deduplicateAllCollections();
                     safeLocalStorageSet(YARD_KEY, yardDb);
                     if (!skipRender) {
@@ -9390,12 +9421,23 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         return mappedRev;
                     });
 
-                    // Keep only unsynced local rows (no `id` yet); drop any `id`'d row no longer in `yard_revenues`
+					const makeRev3Key = (rev) => {
+                        const cNo = String(rev?.container || '').trim().toUpperCase();
+                        const rawDt = String(rev?.date || '').trim();
+                        const parsedMs = rawDt ? new Date(rawDt).getTime() : NaN;
+                        const dtKey = !Number.isNaN(parsedMs) ? new Date(Math.floor(parsedMs / 1000) * 1000).toISOString() : rawDt;
+                        const amtVal = Number(rev?.amount || 0);
+                        const amtKey = (Number.isFinite(amtVal) ? amtVal : 0).toFixed(2);
+                        return `${cNo}|${dtKey}|${amtKey}`;
+                    };
+                    const cloudRevKeys = new Set(cloudRevs.map(makeRev3Key));
+
+                    // Keep unsynced local rows (no `id` yet) only if no cloud revenue row already has the same 3-column key
                     const unsyncedLocal = (yardDb.revenues || []).filter(
-                        localR => localR && (localR.id === undefined || localR.id === null)
+                        localR => localR && (localR.id === undefined || localR.id === null) && !cloudRevKeys.has(makeRev3Key(localR))
                     );
 
-					yardDb.revenues = [...cloudRevs, ...unsyncedLocal];
+                    yardDb.revenues = [...cloudRevs, ...unsyncedLocal];
                     deduplicateAllCollections();
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
@@ -9479,8 +9521,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
                             remarks: m.remarks || '', photos: Array.isArray(m.photos) ? m.photos : []
                         };
                     });
+					const makeMov3Key = (m) => {
+                        const cNo = String(m?.container || '').trim().toUpperCase();
+                        const rawDt = String(m?.date || '').trim();
+                        const parsedMs = rawDt ? new Date(rawDt).getTime() : NaN;
+                        const dtKey = !Number.isNaN(parsedMs) ? new Date(Math.floor(parsedMs / 1000) * 1000).toISOString() : rawDt;
+                        const rawAmt = Number(m?.totalAmount ?? m?.amount ?? 0);
+                        const amtKey = (Number.isFinite(rawAmt) ? rawAmt : 0).toFixed(2);
+                        return `${cNo}|${dtKey}|${amtKey}`;
+                    };
+                    const cloudMov3Keys = new Set(cloudMoves.map(makeMov3Key));
                     const unsyncedLocal = (yardDb.movements || []).filter(
-                        localM => localM && (localM.id === undefined || localM.id === null)
+                        localM => localM && (localM.id === undefined || localM.id === null) && !cloudMov3Keys.has(makeMov3Key(localM))
                     );
                     yardDb.movements = [...cloudMoves, ...unsyncedLocal];
                     deduplicateAllCollections();
@@ -9529,7 +9581,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if (isClientQrMode) {
                     const { error } = await supabaseClient.from('yard_movements').insert(movementPayload);
                     if (isPgUniqueViolation(error)) {
-                        console.info('Duplicate yard_movements row skipped by 5-column unique index:', m.container);
+                        console.info('Duplicate yard_movements row skipped by 3-column unique index:', m.container);
                         return true;
                     }
                     return !error;
@@ -9538,7 +9590,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 const { data, error } = await supabaseClient.from('yard_movements').insert(movementPayload).select().single();
                 if (error) {
                     if (isPgUniqueViolation(error)) {
-                        console.info('Duplicate yard_movements row skipped by 5-column unique index:', m.container);
+                        console.info('Duplicate yard_movements row skipped by 3-column unique index:', m.container);
                         return true;
                     }
                     console.warn('insertYardMovementToDatabase error:', error.message);
@@ -11170,17 +11222,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			        return !isNaN(d.getTime()) ? d.toISOString() : String(val).trim();
 			    };
 
-			    const seenRecent5 = new Set();
+				const seenRecent3 = new Set();
 			    const uniqueRecentMovements = (yardDb.movements || []).filter(m => {
-			        const key5 = [
-			            normDtExact(m.date),
-			            String(m.kind || '').trim().toUpperCase(),
+			        const rawRecentAmt = Number(m.totalAmount ?? m.amount ?? m.vanInAmount ?? 0);
+			        const key3 = [
 			            String(m.container || '').trim().toUpperCase(),
-			            String(m.plate || '').trim().toUpperCase(),
-			            String(m.equipment || '').trim().toLowerCase()
+			            normDtExact(m.date),
+			            (Number.isFinite(rawRecentAmt) ? rawRecentAmt : 0).toFixed(2)
 			        ].join('|');
-			        if (seenRecent5.has(key5)) return false;
-			        seenRecent5.add(key5);
+			        if (seenRecent3.has(key3)) return false;
+			        seenRecent3.add(key3);
 			        return true;
 			    });
 			    const recent = uniqueRecentMovements.slice(0, 100);
@@ -12113,19 +12164,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    return !isNaN(d.getTime()) ? d.toISOString() : String(val).trim();
 			};
 
-			const seenInv5 = new Set();
+			const seenInv3 = new Set();
 			const dedupedContainers = (yardDb.containers || []).map((c, idx) => ({ ...c, originalIdx: idx })).filter(c => {
-			    const dtInPart = normDtExact(c.date);
-			    const dtOutPart = c.gateOutDate ? normDtExact(c.gateOutDate) : 'ACTIVE';
-			    const key5 = [
+			    const rawInvAmt = Number(c.totalBilledAmount ?? c.vanOutAmount ?? c.vanInAmount ?? 0);
+			    const key3 = [
 			        String(c.number || '').trim().toUpperCase(),
-			        dtInPart,
-			        dtOutPart,
-			        String(c.plate || '').trim().toUpperCase(),
-			        String(c.status || '').trim().toLowerCase()
+			        normDtExact(c.date),
+			        (Number.isFinite(rawInvAmt) ? rawInvAmt : 0).toFixed(2)
 			    ].join('|');
-			    if (seenInv5.has(key5)) return false;
-			    seenInv5.add(key5);
+			    if (seenInv3.has(key3)) return false;
+			    seenInv3.add(key3);
 			    return true;
 			});
 			const allContainers = dedupedContainers;
@@ -14291,21 +14339,18 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return !isNaN(d.getTime()) ? d.toISOString() : String(val).trim();
             };
 
-            const seenRev5 = new Set();
+			const seenRev3 = new Set();
             revs = revs.filter(r => {
-                const equipVal = r.resolvedEquipment || r.equipment || '';
-                const key5 = [
-                    normDtExact(r.date),
-                    String(r.source || '').trim().toLowerCase(),
+                const key3 = [
                     String(r.container || '').trim().toUpperCase(),
-                    String(equipVal || '').trim().toLowerCase(),
+                    normDtExact(r.date),
                     Number(r.amount || 0).toFixed(2)
                 ].join('|');
-                if (seenRev5.has(key5)) return false;
-                seenRev5.add(key5);
+                if (seenRev3.has(key3)) return false;
+                seenRev3.add(key3);
                 return true;
             });
-
+			
 			let totalRev = 0;
             tbody.innerHTML = revs.length ? revs.map(r => {
                 totalRev += Number(r.amount || 0);
@@ -14797,17 +14842,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return !isNaN(d.getTime()) ? d.toISOString() : String(val).trim();
             };
 
-            const seenMov5 = new Set();
+			const seenMov3 = new Set();
             const filteredMovements = baseMovements.filter(m => {
-                const key5 = [
-                    normDtExact(m.date),
-                    String(m.kind || '').trim().toUpperCase(),
+                const rawMoveAmount = Number(m.totalAmount ?? m.amount ?? 0);
+                const key3 = [
                     String(m.container || '').trim().toUpperCase(),
-                    String(m.plate || '').trim().toUpperCase(),
-                    String(m.equipment || '').trim().toLowerCase()
+                    normDtExact(m.date),
+                    (Number.isFinite(rawMoveAmount) ? rawMoveAmount : 0).toFixed(2)
                 ].join('|');
-                if (seenMov5.has(key5)) return false;
-                seenMov5.add(key5);
+                if (seenMov3.has(key3)) return false;
+                seenMov3.add(key3);
                 return true;
             });
 			
