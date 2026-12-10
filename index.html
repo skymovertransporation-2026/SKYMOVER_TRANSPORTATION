@@ -826,7 +826,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                                     ondragover="handleDragOver(event, 'gateInDropZone')"
                                     ondragleave="handleDragLeave(event, 'gateInDropZone')"
                                     ondrop="handleDrop(event, 'gateIn')">
-                                <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-sky-600"></i> Drag & Drop Photos/ Files Here (Upload 1 supported file (PDF, document, image, presentation, or spreadsheet) up to 30 MB.)</label>
+                                <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-sky-600"></i> Drag & Drop Photos/ Files Here (Upload 1 supported file (PDF, document, image, presentation, or spreadsheet) up to 50 MB.)</label>
                                 <p class="text-[11px] text-slate-600 mb-3">or click below to browse (Cloud Upload)</p>
                                 <input type="file" id="gateInPhotoInput" accept="image/*,application/pdf" multiple onchange="handleFileInput(event, 'gateIn')" class="hidden">
                                 <button type="button" onclick="document.getElementById('gateInPhotoInput').click()" class="bg-sky-100 hover:bg-sky-200 text-sky-900 px-3 py-1.5 rounded-lg font-bold text-xs transition">Browse Files</button>
@@ -923,7 +923,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                                     ondragover="handleDragOver(event, 'gateOutDropZone')"
                                     ondragleave="handleDragLeave(event, 'gateOutDropZone')"
                                     ondrop="handleDrop(event, 'gateOut')">
-                                <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-amber-600"></i> Drag & Drop Photos/ Files Here (Upload 1 supported file (PDF, document, image, presentation, or spreadsheet) up to 30 MB.)</label>
+                                <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-amber-600"></i> Drag & Drop Photos/ Files Here (Upload 1 supported file (PDF, document, image, presentation, or spreadsheet) up to 50 MB.)</label>
                                 <p class="text-[11px] text-slate-600 mb-3">or click below to browse (Cloud Upload)</p>
                                 <input type="file" id="gateOutPhotoInput" accept="image/*,application/pdf" multiple onchange="handleFileInput(event, 'gateOut')" class="hidden">
                                 <button type="button" onclick="document.getElementById('gateOutPhotoInput').click()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-3 py-1.5 rounded-lg font-bold text-xs transition">Browse Files</button>
@@ -1062,17 +1062,25 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     </form>
                 </div>
                 <div class="panel bg-white text-slate-900 p-6 rounded-2xl shadow border border-slate-200">
-                    <div class="flex justify-between items-center mb-4">
+                    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
                         <div>
                             <h3 class="font-bold text-base text-slate-900">Yard Expense Logs</h3>
                             <p class="text-xs text-slate-600">Monitor all yard operational expenses and outflows.</p>
                         </div>
-                        <button class="bg-slate-200 hover:bg-slate-300 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800" onclick="exportExpensesCSV()">Export Expenses CSV</button>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="yardExpenseStatusFilter" onchange="renderYardExpenses()" class="p-2 border rounded-lg text-xs bg-slate-50 text-slate-900 font-semibold">
+                                <option value="">All Statuses</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Released">Released</option>
+                            </select>
+                            <button type="button" onclick="resetYardExpenseFilters()" class="bg-slate-200 hover:bg-slate-300 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800">Reset</button>
+                            <button class="bg-slate-200 hover:bg-slate-300 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800" onclick="exportExpensesCSV()">Export Expenses CSV</button>
+                        </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                         <div class="card bg-rose-50 text-slate-900 p-4 rounded-xl border border-rose-200"><div class="text-xs font-bold text-rose-900">TOTAL EXPENSES INCURRED</div><div class="text-2xl font-extrabold text-rose-800 my-1" id="totalExpenseDisplay">₱0.00</div></div>
                     </div>
-                    <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
+                    <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3">Status</th><th class="p-3">Released By</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Accounting / Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
                 </div>
             </div>
 
@@ -2801,6 +2809,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return true;
         }
 
+		function canApproveOrReleaseExpense(actionLabel = "accept and release an expense") {
+		    if (!isClientQrMode && ['admin', 'accounting_reports'].includes(currentUserRole)) {
+		        return true;
+		    }
+		    alert(`⛔ RBAC Access Denied: Only Accounting Reports or Admin can ${actionLabel}.`);
+		    return false;
+		}
+		
         // ==========================================
         // FIXED UPLOAD & SAVE RECORD FUNCTION
         // ==========================================
@@ -5875,11 +5891,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const previewContainer = document.getElementById(containerId);
             if(!previewContainer) return;
 
-			for (let file of files) {
-					if (file.size > 30 * 1024 * 1024) {
-					    alert(`⚠️ "${file.name}" exceeds the 30 MB file size limit and was skipped.`);
-					    continue;
-					}		
+				for (let file of files) {
+						if (file.size > 50 * 1024 * 1024) {
+						    alert(`⚠️ "${file.name}" exceeds the 50 MB file size limit and was skipped.`);
+						    continue;
+						}		
                 const optimizedFile = await compressImageFile(file);
 
                 const reader = new FileReader();
@@ -8956,6 +8972,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         category: ex.category,
                         description: ex.description,
                         amount: Number(ex.amount || 0),
+                        status: ex.status || 'Pending',
+                        releasedBy: ex.released_by || '',
+                        releasedAt: ex.released_at || '',
                         date: ex.expense_date
                             ? formatIsoToLocalDateTimeInput(ex.expense_date)
                             : formatIsoToLocalDateTimeInput(new Date().toISOString())
@@ -8984,8 +9003,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (!supabaseClient) return false;
             try {
                 const { data, error } = await supabaseClient.from('yard_expenses').insert({
-                    category: expenseRecord.category, description: expenseRecord.description,
+                    category: expenseRecord.category,
+                    description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
+                    status: expenseRecord.status || 'Pending',
                     expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
                     logged_by: currentUser ? currentUser.email : 'system'
                 }).select().single();
@@ -8999,6 +9020,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const expenses = yardDb.expenses || [];
             const target = expenses[index];
             if (!target) return;
+            if (String(target.status || '').toLowerCase() === 'released') {
+                alert('🔒 Action Locked: Released expenses cannot be edited to preserve accounting integrity.');
+                return;
+            }
 
             currentEditingYardExpenseIndex = index;
             const form = document.getElementById('yardExpenseForm');
@@ -9021,8 +9046,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (!supabaseClient || !recordId) return false;
             try {
                 const { error } = await supabaseClient.from('yard_expenses').update({
-                    category: expenseRecord.category, description: expenseRecord.description,
+                    category: expenseRecord.category,
+                    description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
+                    status: expenseRecord.status || 'Pending',
+                    released_by: expenseRecord.releasedBy || null,
+                    released_at: expenseRecord.releasedAt || null,
                     expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
                     updated_at: new Date().toISOString()
                 }).eq('id', recordId);
@@ -9030,11 +9059,45 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } catch (err) { return false; }
         }
 
+		async function acceptYardExpenseEntry(index) {
+            if (!canApproveOrReleaseExpense("accept and mark an expense as Released")) return;
+            const expenses = yardDb.expenses || [];
+            const target = expenses[index];
+            if (!target) return;
+
+            if (String(target.status || '').toLowerCase() === 'released') {
+                showSkymoverNotice('This expense is already Released and locked.', 'warning');
+                return;
+            }
+
+            const ok = await showSkymoverConfirm(
+                `Accept expense "${target.description || 'Expense'}" (₱${Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}) and mark it as Released? Once released, it will be locked.`,
+                { title: 'Accept & Release Expense', confirmText: 'Accept & Release' }
+            );
+            if (!ok) return;
+
+            target.status = 'Released';
+            target.releasedBy = currentUserEmail || currentUserRole;
+            target.releasedAt = new Date().toISOString();
+
+            if (target.id) {
+                await updateYardExpenseInSupabase(target.id, target);
+            }
+            await saveCloudData();
+            renderYardExpenses();
+            renderYardRevenue();
+            showSkymoverNotice('Expense accepted, tagged as Released, and locked.', 'success');
+        }
+
 		async function deleteYardExpenseEntry(index) {
             if (!requireAdminExecution("delete a Yard Operating Expense")) return;
             const expenses = yardDb.expenses || [];
             const target = expenses[index];
             if (!target) return;
+            if (String(target.status || '').toLowerCase() === 'released') {
+                alert('🔒 Action Locked: Released expenses cannot be deleted.');
+                return;
+            }
             if (!confirm(`Are you sure you want to permanently delete the expense "${target.description}" (₱${Number(target.amount || 0).toLocaleString()})?`)) return;
 
             isSavingCloudData = true;
@@ -14675,13 +14738,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    category: formData.get('category'),
 			    description: cleanDesc,
 			    amount: parsedAmount,
-			    date: rawDate
+			    date: rawDate,
+			    status: 'Pending'
 			};
 			
             if(!yardDb.expenses) yardDb.expenses = [];
             if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
                 const existing = yardDb.expenses[currentEditingYardExpenseIndex];
-                const updatedRecord = { ...existing, ...expenseRecord };
+                if (String(existing.status || '').toLowerCase() === 'released') {
+                    alert('🔒 Action Locked: Released expenses cannot be edited.');
+                    clearYardExpenseForm();
+                    return;
+                }
+                const updatedRecord = { ...existing, ...expenseRecord, status: existing.status || 'Pending' };
                 yardDb.expenses[currentEditingYardExpenseIndex] = updatedRecord;
                 if (existing.id) await updateYardExpenseInSupabase(existing.id, updatedRecord);
                 alert('✅ Yard operating expense successfully updated and synced to Database!');
@@ -14697,30 +14766,70 @@ Skymover Transport is not liable for charges incurred due to operational constra
             renderYardRevenue();
         }
 
+		function resetYardExpenseFilters() {
+            const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
+            if (statusFilterEl) statusFilterEl.value = '';
+            renderYardExpenses();
+        }
+
 		function renderYardExpenses() {
             const tbody = document.getElementById('expenseTableBody');
             if (!tbody) return;
-            const expenses = yardDb.expenses || [];
-            const isAdmin = currentUserRole === 'admin';
+            const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
+            const selectedStatus = (statusFilterEl && typeof statusFilterEl.value === 'string' ? statusFilterEl.value : '').trim().toLowerCase();
+
+            const indexedExpenses = (yardDb.expenses || []).map((ex, idx) => ({
+                ...ex,
+                originalIdx: idx
+            }));
+
+            const filteredExpenses = selectedStatus
+                ? indexedExpenses.filter(ex => String(ex.status || 'Pending').trim().toLowerCase() === selectedStatus)
+                : indexedExpenses;
+
+            const isAdmin = !isClientQrMode && currentUserRole === 'admin';
+            const canRelease = !isClientQrMode && ['admin', 'accounting_reports'].includes(currentUserRole);
             let totalExp = 0;
 
-			tbody.innerHTML = expenses.length ? expenses.map((ex, idx) => {
+			tbody.innerHTML = filteredExpenses.length ? filteredExpenses.map((ex) => {
 			    const safeAmt = Number.isFinite(Number(ex.amount)) ? Number(ex.amount) : 0;
 			    totalExp += safeAmt;
-			    const safeIdx = Number(idx);
+			    const safeIdx = Number(ex.originalIdx);
+			    const rawStatus = String(ex.status || 'Pending').trim();
+			    const isReleased = rawStatus.toLowerCase() === 'released';
+			    const statusLabel = isReleased ? 'Released' : rawStatus;
+			    const badgeClass = isReleased ? 'Released' : 'Pending';
+
+			    const releasedByHtml = isReleased
+			        ? `<div class="font-semibold text-slate-800">${escapeHtml(ex.releasedBy || 'Accounting / Admin')}</div>${ex.releasedAt ? `<div class="font-mono text-[10px] text-slate-500">${escapeHtml(new Date(ex.releasedAt).toLocaleString())}</div>` : ''}`
+			        : '<span class="text-slate-400 italic text-[11px]">—</span>';
+
+			    const acceptBtn = (!isReleased && canRelease)
+			        ? `<button type="button" onclick="acceptYardExpenseEntry(${safeIdx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>`
+			        : '';
+
+			    let actionsHtml = acceptBtn;
+			    if (isReleased) {
+			        actionsHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
+			    } else if (isAdmin) {
+			        actionsHtml = `${acceptBtn} <button type="button" onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>
+			        <button type="button" onclick="deleteYardExpenseEntry(${safeIdx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>`;
+			    } else if (!acceptBtn) {
+			        actionsHtml = '<span class="text-[10px] text-slate-400">Read Only</span>';
+			    }
+
 			    return `
 			        <tr class="border-b hover:bg-slate-50">
 			            <td class="p-3 font-mono text-[11px]">${ex.date ? escapeHtml(new Date(ex.date).toLocaleString()) : '—'}</td>
 			            <td class="p-3 font-bold text-slate-800">${escapeHtml(ex.category)}</td>
 			            <td class="p-3">${escapeHtml(ex.description)}</td>
+			            <td class="p-3"><span class="pill ${escapeAttr(badgeClass)}">${escapeHtml(statusLabel)}</span></td>
+			            <td class="p-3 text-xs">${releasedByHtml}</td>
 			            <td class="p-3 text-right font-extrabold text-rose-700">₱${safeAmt.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
-                        <td class="p-3 text-right space-x-1">
-                            ${isAdmin ? `<button onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>
-                            <button onclick="deleteYardExpenseEntry(${safeIdx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>` : '<span class="text-[10px] text-slate-400">Read Only</span>'}
-                        </td>
+                        <td class="p-3 text-right space-x-1">${actionsHtml}</td>
                     </tr>
                 `;
-            }).join('') : '<tr><td colspan="5" class="p-4 text-center text-slate-500">No expense records logged.</td></tr>';
+            }).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No expense records found for selected filter.</td></tr>';
 
             const totalExpEl = document.getElementById('totalExpenseDisplay');
             if (totalExpEl) totalExpEl.innerText = '₱' + totalExp.toLocaleString('en-US', {minimumFractionDigits: 2});
@@ -14947,14 +15056,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 
 		function exportExpensesCSV() {
-            if (!requireAdminExecution("export Yard Expenses CSV")) return;
+            if (!canApproveOrReleaseExpense("export Yard Expenses CSV")) return;
             const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
             const csvRows = [
-                ['Date / Time', 'Category', 'Description', 'Amount (PHP)'],
+                ['Date / Time', 'Category', 'Description', 'Status', 'Released By', 'Released At', 'Amount (PHP)'],
                 ...(yardDb.expenses || []).map(ex => [
                     esc(ex.date || ''),
                     esc(ex.category || ''),
                     esc(ex.description || ''),
+                    esc(ex.status || 'Pending'),
+                    esc(ex.releasedBy || ''),
+                    esc(ex.releasedAt || ''),
                     ex.amount ?? 0
                 ])
             ];
