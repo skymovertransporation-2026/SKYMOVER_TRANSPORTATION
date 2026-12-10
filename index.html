@@ -14591,6 +14591,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             });
             (yardDb.expenses || []).forEach(ex => {
                 if(!ex.date) return;
+                if (String(ex.status || 'Pending').trim().toLowerCase() !== 'released') return;
                 const mKey = String(ex.date).substring(0, 7);
                 if(!monthlyMap[mKey]) monthlyMap[mKey] = { rev: 0, exp: 0 };
                 monthlyMap[mKey].exp += Number(ex.amount || 0);
@@ -14618,11 +14619,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             let monthlyRev = 0, monthlyExp = 0;
             const revList = (yardDb.revenues || []).filter(r => r.date && String(r.date).startsWith(selectedMonth));
-            const expList = (yardDb.expenses || []).filter(ex => ex.date && String(ex.date).startsWith(selectedMonth));
+            const expList = (yardDb.expenses || []).filter(ex =>
+                ex.date &&
+                String(ex.date).startsWith(selectedMonth) &&
+                String(ex.status || 'Pending').trim().toLowerCase() === 'released'
+            );
             revList.forEach(r => { monthlyRev += Number(r.amount || 0); });
             expList.forEach(ex => { monthlyExp += Number(ex.amount || 0); });
             const netIncome = monthlyRev - monthlyExp;
-
             const fmtPeso = (val) => '₱' + Number(val || 0).toLocaleString('en-US', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2
@@ -14653,7 +14657,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <thead>
                             <tr style="background-color: #f1f5f9; color: #0f172a; font-weight: 700;">
                                 <th style="border: 1px solid #cbd5e1; padding: 8px; text-align: left;">Total Revenue (Paid)</th>
-                                <th style="border: 1px solid #cbd5e1; padding: 8px; text-align: left;">Total Expenses Incurred</th>
+                                <th style="border: 1px solid #cbd5e1; padding: 8px; text-align: left;">Total Expenses (Released)</th>
                                 <th style="border: 1px solid #cbd5e1; padding: 8px; text-align: left;">Net Income</th>
                             </tr>
                         </thead>
