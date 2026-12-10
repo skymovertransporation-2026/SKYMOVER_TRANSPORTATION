@@ -3961,10 +3961,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return `rev3:${col1Container}|${col2Date}|${col3Amount}`;
             });
             yardDb.expenses = deduplicateArrayByKey(yardDb.expenses, ex => {
-                if (ex.id !== undefined && ex.id !== null) return `id:${ex.id}`;
+                if (ex.id !== undefined && ex.id !== null && String(ex.id).trim() !== '') {
+                    return `id:${String(ex.id).trim()}`;
+                }
                 if (ex.clientUid) return `uid:${ex.clientUid}`;
                 const rawDate = String(ex.date || '').trim();
-                return `exp:${(ex.category || '').trim().toLowerCase()}_${(ex.description || '').trim().toLowerCase()}_${rawDate}_${Number(ex.amount || 0)}`;
+                const parsedMs = rawDate ? new Date(rawDate).getTime() : NaN;
+                const normDate = !Number.isNaN(parsedMs)
+                    ? new Date(Math.floor(parsedMs / 1000) * 1000).toISOString()
+                    : rawDate;
+                return `exp:${(ex.category || '').trim().toLowerCase()}_${(ex.description || '').trim().toLowerCase()}_${normDate}_${Number(ex.amount || 0).toFixed(2)}`;
             });
         }
 
@@ -8966,6 +8972,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     .order('expense_date', { ascending: false });
                 if (error) return;
 
+                if (isSavingCloudData || isSubmittingYardExpense || (Date.now() - lastLocalSaveTimestamp < 1500)) {
+                    return;
+                }
                 if (Array.isArray(data)) {
                     const cloudYardExp = data.map(ex => ({
                         id: ex.id,
@@ -8985,8 +8994,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         localEx => localEx && (localEx.id === undefined || localEx.id === null)
                     );
 
-					yardDb.expenses = [...cloudYardExp, ...unsyncedLocal];
-                    deduplicateAllCollections();
+                    yardDb.expenses = [...cloudYardExp, ...unsyncedLocal];
+                    deduplicateAllCollections(true);
                     safeLocalStorageSet(YARD_KEY, yardDb);
                 }
 
@@ -14738,49 +14747,83 @@ Skymover Transport is not liable for charges incurred due to operational constra
             }).save();
         }
 		
+        let isSubmittingYardExpense = false;
+
         async function handleYardExpenseSubmit(e) {
             e.preventDefault();
+            if (isSubmittingYardExpense) return;
             if (!requireAdminExecution("record or update a Yard Operating Expense")) return;
 
             const form = document.getElementById('yardExpenseForm');
+            const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
             const formData = new FormData(form);
-			const cleanDesc = String(formData.get('description') || '').trim();
-			const parsedAmount = parseFloat(formData.get('amount'));
-			const rawDate = String(formData.get('date') || '').trim();
-			if (!cleanDesc || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !rawDate) {
-			    alert('⚠️ Please enter a valid description, date, and an expense amount greater than zero.');
-			    return;
-			}
-			const expenseRecord = {
-			    category: formData.get('category'),
-			    description: cleanDesc,
-			    amount: parsedAmount,
-			    date: rawDate,
-			    status: 'Pending'
-			};
-			
-            if(!yardDb.expenses) yardDb.expenses = [];
-            if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
-                const existing = yardDb.expenses[currentEditingYardExpenseIndex];
-                if (String(existing.status || '').toLowerCase() === 'released') {
-                    alert('🔒 Action Locked: Released expenses cannot be edited.');
-                    clearYardExpenseForm();
-                    return;
-                }
-                const updatedRecord = { ...existing, ...expenseRecord, status: existing.status || 'Pending' };
-                yardDb.expenses[currentEditingYardExpenseIndex] = updatedRecord;
-                if (existing.id) await updateYardExpenseInSupabase(existing.id, updatedRecord);
-                alert('✅ Yard operating expense successfully updated and synced to Database!');
-            } else {
-                yardDb.expenses.unshift(expenseRecord);
-                await insertYardExpenseToSupabase(expenseRecord);
-                alert('✅ Yard operating expense successfully recorded and synced to Database!');
+            const cleanDesc = String(formData.get('description') || '').trim();
+            const parsedAmount = parseFloat(formData.get('amount'));
+            const rawDate = String(formData.get('date') || '').trim();
+            if (!cleanDesc || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !rawDate) {
+                alert('⚠️ Please enter a valid description, date, and an expense amount greater than zero.');
+                return;
             }
 
-            await saveCloudData();
-            clearYardExpenseForm();
-            renderYardExpenses();
-            renderYardRevenue();
+            const expenseRecord = {
+                category: formData.get('category'),
+                description: cleanDesc,
+                amount: parsedAmount,
+                date: rawDate,
+                status: 'Pending'
+            };
+
+            if (!yardDb.expenses) yardDb.expenses = [];
+
+            if (currentEditingYardExpenseIndex === null) {
+                const normNewMs = new Date(rawDate).getTime();
+                const isDupExpense = yardDb.expenses.some(existing => {
+                    const sameCat = String(existing.category || '').trim().toLowerCase() === String(expenseRecord.category || '').trim().toLowerCase();
+                    const sameDesc = String(existing.description || '').trim().toLowerCase() === cleanDesc.toLowerCase();
+                    const sameAmt = Number(existing.amount || 0).toFixed(2) === parsedAmount.toFixed(2);
+                    const exMs = existing.date ? new Date(existing.date).getTime() : NaN;
+                    const sameTime = (!Number.isNaN(normNewMs) && !Number.isNaN(exMs))
+                        ? Math.abs(normNewMs - exMs) < 60000
+                        : String(existing.date || '').trim() === rawDate;
+                    return sameCat && sameDesc && sameAmt && sameTime;
+                });
+                if (isDupExpense) {
+                    alert('⚠️ Duplicate Expense Blocked: An identical expense entry for this date, category, description, and amount already exists.');
+                    return;
+                }
+            }
+
+            isSubmittingYardExpense = true;
+            lastLocalSaveTimestamp = Date.now();
+            if (submitBtn) submitBtn.disabled = true;
+
+            try {
+                if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
+                    const existing = yardDb.expenses[currentEditingYardExpenseIndex];
+                    if (String(existing.status || '').toLowerCase() === 'released') {
+                        alert('🔒 Action Locked: Released expenses cannot be edited.');
+                        clearYardExpenseForm();
+                        return;
+                    }
+                    const updatedRecord = { ...existing, ...expenseRecord, status: existing.status || 'Pending' };
+                    yardDb.expenses[currentEditingYardExpenseIndex] = updatedRecord;
+                    if (existing.id) await updateYardExpenseInSupabase(existing.id, updatedRecord);
+                    alert('✅ Yard operating expense successfully updated and synced to Database!');
+                } else {
+                    yardDb.expenses.unshift(expenseRecord);
+                    await insertYardExpenseToSupabase(expenseRecord);
+                    alert('✅ Yard operating expense successfully recorded and synced to Database!');
+                }
+
+                deduplicateAllCollections(true);
+                await saveCloudData();
+                clearYardExpenseForm();
+                renderYardExpenses();
+                renderYardRevenue();
+            } finally {
+                isSubmittingYardExpense = false;
+                if (submitBtn) submitBtn.disabled = false;
+            }
         }
 
 		function resetYardExpenseFilters() {
