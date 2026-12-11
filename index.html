@@ -7047,25 +7047,30 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        );
 		        return;
 		    }
-		
-		    const auditData = auditRes.data || [];
-		    const skymoverData = skymoverAuditRes.data || [];
-		
+			
+			const auditData = !auditRes.error ? (auditRes.data || []) : [];
+		    const skymoverData = !skymoverAuditRes.error ? (skymoverAuditRes.data || []) : [];
+		    const readableTableNames = readableSources.map(s => s.table);
+
 		    const auditRows = auditData.map(r => ({
 		        source_table: 'audit_logs',
 		        _ts: r.changed_at || r.created_at || r.timestamp || '',
 		        ...r
 		    }));
-		
+
 		    const skymoverRows = skymoverData.map(r => ({
 		        source_table: 'skymover_audit_logs',
 		        _ts: r.changed_at || r.created_at || r.timestamp || '',
 		        ...r
 		    }));
-		
+
 		    const combined = [...auditRows, ...skymoverRows]
 		        .sort((a, b) => String(b._ts || '').localeCompare(String(a._ts || '')))
 		        .map(({ _ts, ...rest }) => rest);
+
+		    if (warnings.length > 0) {
+		        console.warn('Audit backup partial source warnings:', warnings);
+		    }
 		
 		    const totalCount = combined.length;
 		    if (totalCount === 0) {
@@ -7110,10 +7115,17 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        return { ok: false, error: error.message };
 		    };
 		
-		    const [delAudit, delSkymover] = await Promise.all([
-		        cleanOneTable('audit_logs'),
-		        cleanOneTable('skymover_audit_logs')
-		    ]);
+			const deleteResults = await Promise.all(
+		        readableTableNames.map(async (tbl) => ({ table: tbl, ...(await cleanOneTable(tbl)) }))
+		    );
+		    const failedDeletes = deleteResults.filter(r => !r.ok);
+		    if (failedDeletes.length > 0) {
+		        alert(
+		            '❌ Cleanup encountered an error:\n' +
+		            failedDeletes.map(f => `${f.table}: ${f.error}`).join('\n')
+		        );
+		        return;
+		    }
 		
 		    if (!delAudit.ok || !delSkymover.ok) {
 		        const errs = [
