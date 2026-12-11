@@ -9398,10 +9398,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		async function fetchYardContainersFromSupabase(skipRender = false) {
             if (!supabaseClient) return;
             try {
-                const { data, error } = await supabaseClient
+				const { data, error } = await supabaseClient
                     .from('yard_containers')
-                    .select('*')
-                    .order('created_at', { ascending: false });
+                    .select('id, logged_by, waiver_signature, container_number, size, container_type, shipping_line, trucking_name, truck_plate, driver_name, condition, status, block, bay, yard_row, tier, van_in_amount, van_in_status, van_out_amount, gate_in_date, eta_date, gate_in_tod, gate_out_date, eta_pullout_date, gate_out_tod, release_customer, storage_fee_type, storage_rate, storage_days, total_billed_amount, remarks')
+                    .order('created_at', { ascending: false })
+                    .limit(100);
 
                 if (error) return;
 
