@@ -7008,21 +7008,45 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		async function backupAndCleanAuditLogs() {
 		    if (!requireAdminExecution("backup and clean audit logs")) return;
 		    if (!supabaseClient) return;
-		
-		    // 1. Fetch logs from both audit tables
+
+		    const AUDIT_BATCH_LIMIT = 500;
+
+		    // 1. Fetch logs in bounded batches (avoids statement timeouts on large JSONB tables)
+		    // and handle permission-restricted audit tables gracefully instead of failing the whole backup
 		    const [auditRes, skymoverAuditRes] = await Promise.all([
-		        supabaseClient.from('audit_logs').select('*'),
-		        supabaseClient.from('skymover_audit_logs').select('*')
+		        supabaseClient
+		            .from('audit_logs')
+		            .select('id, changed_at, user_email, user_role, action, table_name, new_data')
+		            .order('changed_at', { ascending: false })
+		            .limit(AUDIT_BATCH_LIMIT),
+		        supabaseClient
+		            .from('skymover_audit_logs')
+		            .select('*')
+		            .limit(AUDIT_BATCH_LIMIT)
 		    ]);
-		
-			if (auditRes.error || skymoverAuditRes.error) {
-			    alert(
-			        'Error fetching audit logs for backup:\n' +
-			        `audit_logs: ${auditRes.error ? auditRes.error.message : 'OK'}\n` +
-			        `skymover_audit_logs: ${skymoverAuditRes.error ? skymoverAuditRes.error.message : 'OK'}`
-			    );
-			    return;
-			}
+
+		    const readableSources = [];
+		    const warnings = [];
+
+		    if (!auditRes.error) {
+		        readableSources.push({ table: 'audit_logs', rows: auditRes.data || [] });
+		    } else {
+		        warnings.push(`audit_logs: ${auditRes.error.message}`);
+		    }
+
+		    if (!skymoverAuditRes.error) {
+		        readableSources.push({ table: 'skymover_audit_logs', rows: skymoverAuditRes.data || [] });
+		    } else {
+		        warnings.push(`skymover_audit_logs: ${skymoverAuditRes.error.message}`);
+		    }
+
+		    if (readableSources.length === 0) {
+		        alert(
+		            'Error fetching audit logs for backup:\n' +
+		            warnings.join('\n')
+		        );
+		        return;
+		    }
 		
 		    const auditData = auditRes.data || [];
 		    const skymoverData = skymoverAuditRes.data || [];
