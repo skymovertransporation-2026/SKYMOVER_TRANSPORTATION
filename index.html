@@ -7121,24 +7121,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        return { ok: false, error: error.message };
 		    };
 		
-			const deleteResults = await Promise.all(
+		const deleteResults = await Promise.all(
 		        readableSources.map(async (src) => ({ table: src.table, ...(await cleanOneTable(src.table, src.rows)) }))
 		    );
 		    const failedDeletes = deleteResults.filter(r => !r.ok);
 		    if (failedDeletes.length > 0) {
 		        alert(
 		            '❌ Cleanup encountered an error:\n' +
-		            failedDeletes.map(f => `${f.table}: ${f.error}`).join('\n')
+		            failedDeletes.map(f => `${f.table}: ${f.error}`).join('\n') +
+		            '\n\nCheck RLS DELETE policies on the affected audit table(s).'
 		        );
-		        return;
-		    }
-		
-		    if (!delAudit.ok || !delSkymover.ok) {
-		        const errs = [
-		            !delAudit.ok ? `audit_logs: ${delAudit.error}` : null,
-		            !delSkymover.ok ? `skymover_audit_logs: ${delSkymover.error}` : null
-		        ].filter(Boolean).join('\n');
-		        alert('❌ Cleanup encountered an error:\n' + errs + '\n\nCheck RLS DELETE policies on both audit tables.');
 		        return;
 		    }
 		
