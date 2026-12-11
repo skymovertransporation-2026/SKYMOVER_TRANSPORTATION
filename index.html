@@ -4025,7 +4025,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 				await new Promise(resolve => setTimeout(resolve, 120));
 
-                await Promise.allSettled([
+				await Promise.allSettled([
                     fetchHubLocationsFromSupabase(true),
                     fetchVehiclesFromSupabase(true),
                     fetchDriversFromSupabase(true),
@@ -4037,9 +4037,15 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     fetchMaintenanceLogsFromSupabase(true),
                     fetchYardContainersFromSupabase(true),
                     fetchYardRevenuesFromSupabase(true),
-                    fetchYardMovementsFromSupabase(true),
                     fetchClientGateNotifications(true)
                 ]);
+                // Defer heavy movement history fetch until Reports or Dashboard recent table actually needs it
+                if (typeof renderYardReports === 'function') {
+                    const reportsTab = document.getElementById('yardReports');
+                    if (reportsTab && !reportsTab.classList.contains('hidden')) {
+                        void fetchYardMovementsFromSupabase(false);
+                    }
+                }
 
                 deduplicateAllCollections();
 
@@ -9597,11 +9603,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			async function fetchYardMovementsFromSupabase(skipRender = false) {
 			            if (!supabaseClient) return;
 			            try {
-			                const { data, error } = await supabaseClient
+							const { data, error } = await supabaseClient
 			                    .from('yard_movements')
-			                    .select('*')
+			                    .select('id, movement_date, movement_kind, container_number, size, container_type, shipping_line, trucking_name, truck_plate, driver_name, customer, condition, status, equipment, block, bay, yard_row, tier, storage_fee_type, storage_rate, storage_days, van_in_amount, van_in_status, van_out_amount, amount, total_amount, time_of_day, eta_date, eta_pullout_date, remarks, logged_by')
 			                    .order('movement_date', { ascending: false })
-			                    .limit(200);
+			                    .limit(50);
 				if (!error && Array.isArray(data)) {
                     const cloudMoves = data.map(m => {
                         const rawLoggedBy = m.logged_by || '';
