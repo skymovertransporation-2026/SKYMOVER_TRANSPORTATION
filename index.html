@@ -7009,14 +7009,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    if (!requireAdminExecution("backup and clean audit logs")) return;
 		    if (!supabaseClient) return;
 
-		    const AUDIT_BATCH_LIMIT = 500;
+			const AUDIT_BATCH_LIMIT = 100;
 
-		    // 1. Fetch logs in bounded batches (avoids statement timeouts on large JSONB tables)
-		    // and handle permission-restricted audit tables gracefully instead of failing the whole backup
+		    // 1. Fetch smaller batches first to stay well inside Postgres statement timeout,
+		    // and warn the admin if audit_logs timed out rather than pretending 0 rows exist
 		    const [auditRes, skymoverAuditRes] = await Promise.all([
 		        supabaseClient
 		            .from('audit_logs')
-		            .select('id, changed_at, user_email, user_role, action, table_name, new_data')
+		            .select('id, changed_at, user_email, user_role, action, table_name')
 		            .order('changed_at', { ascending: false })
 		            .limit(AUDIT_BATCH_LIMIT),
 		        supabaseClient
@@ -7068,8 +7068,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        .sort((a, b) => String(b._ts || '').localeCompare(String(a._ts || '')))
 		        .map(({ _ts, ...rest }) => rest);
 
-		    if (warnings.length > 0) {
+			if (warnings.length > 0) {
 		        console.warn('Audit backup partial source warnings:', warnings);
+		        alert(
+		            '⚠️ Partial audit fetch warning (cleanup on timed-out tables will be skipped):\n' +
+		            warnings.join('\n')
+		        );
 		    }
 		
 		    const totalCount = combined.length;
