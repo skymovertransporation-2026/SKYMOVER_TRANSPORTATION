@@ -1060,7 +1060,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                              ondragleave="handleDragLeave(event, 'yardExpenseDropZone')"
                              ondrop="handleDrop(event, 'yardExpense')">
                             <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-rose-600"></i> Attach Receipt / Invoice / Proof (Drag &amp; Drop or Browse)</label>
-                            <p class="text-[11px] text-slate-600 mb-3">Images or PDFs uploaded to <code class="font-mono">skymover-attachments</code></p>
+                            <p class="text-[11px] text-slate-600 mb-3">Images or PDFs uploaded or click below to browse to <code class="font-mono">(Cloud Upload)</code></p>
                             <input type="file" id="yardExpenseAttachmentInput" name="attachments" accept="image/*,application/pdf" multiple onchange="handleFileInput(event, 'yardExpense')" class="hidden">
                             <button type="button" onclick="document.getElementById('yardExpenseAttachmentInput').click()" class="bg-rose-100 hover:bg-rose-200 text-rose-900 px-3 py-1.5 rounded-lg font-bold text-xs transition">Browse Files</button>
                             <div id="yardExpensePhotoPreviewContainer" class="flex flex-wrap justify-center gap-3 mt-4"></div>
