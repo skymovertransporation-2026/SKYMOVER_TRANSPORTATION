@@ -9081,10 +9081,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
         async function insertYardExpenseToSupabase(expenseRecord) {
             if (!supabaseClient) return false;
             try {
-                const rawAttachments = Array.isArray(expenseRecord.attachments) ? expenseRecord.attachments : [];
-                const attachmentsPayload = typeof sanitizePhotosForPayload === 'function'
-                    ? sanitizePhotosForPayload(rawAttachments)
-                    : rawAttachments;
+				const rawAttachments = Array.isArray(expenseRecord.attachments) ? expenseRecord.attachments : [];
+				const sanitized = typeof sanitizePhotosForPayload === 'function'
+				    ? sanitizePhotosForPayload(rawAttachments)
+				    : rawAttachments;
+				const attachmentsPayload = sanitized.length ? sanitized : rawAttachments.filter(a =>
+				    a && typeof a === 'object' && /^https?:\/\//i.test(a.fileUrl || a.dataUrl || a.url || '')
+				);
                 const { data, error } = await supabaseClient.from('yard_expenses').insert({
                     category: expenseRecord.category,
                     description: expenseRecord.description,
@@ -14874,15 +14877,26 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-            const expenseRecord = {
-                category: formData.get('category'),
-                description: cleanDesc,
-                amount: parsedAmount,
-                date: rawDate,
-                status: 'Pending',
-                attachments: []
-            };
-
+			const stagedList = Array.isArray(window.stagedExpenseAttachments)
+			    ? window.stagedExpenseAttachments
+			    : (Array.isArray(stagedExpenseAttachments) ? stagedExpenseAttachments : []);
+			
+			const expenseRecord = {
+			    category: ...,
+			    description: ...,
+			    amount: ...,
+			    date: ...,
+			    status: 'Pending',
+			    attachments: stagedList.map(att => ({
+			        name: att.name || 'Receipt',
+			        size: att.size || 0,
+			        type: att.type || 'image/jpeg',
+			        dataUrl: att.dataUrl || att.fileUrl || att.url || '',
+			        fileUrl: att.fileUrl || att.dataUrl || att.url || '',
+			        storagePath: att.storagePath || att.path || ''
+			    }))
+			};
+			
             const rawStagedAttachments =
                 (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments) && stagedExpenseAttachments.length > 0)
                     ? stagedExpenseAttachments
@@ -15106,11 +15120,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    const body = document.getElementById('yardExpenseViewBody');
 		    if (!modal || !body) return;
 	
-		    const isReleased = String(target.status || '').toLowerCase() === 'released';
+			const isReleased = String(target.status || '').toLowerCase() === 'released';
 		    const safeAmt = Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
 		    const formattedDate = target.date ? new Date(target.date).toLocaleString() : '—';
 		    const releasedAtText = target.releasedAt ? new Date(target.releasedAt).toLocaleString() : '—';
-		
+		    const modalAttachments = Array.isArray(target.attachments)
+		        ? target.attachments
+		        : (Array.isArray(target.photos)
+		            ? target.photos
+		            : (Array.isArray(target.receipts) ? target.receipts : []));
+
 		    body.innerHTML = `
 		        <div class="grid grid-cols-2 gap-3 text-xs">
 		            <div><span class="text-slate-500 block">Status</span><span class="font-bold ${isReleased ? 'text-emerald-700' : 'text-amber-700'}">${escapeHtml(target.status || 'Pending')}${isReleased ? ' (Locked)' : ''}</span></div>
@@ -15126,7 +15145,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        </div>
 		        <div class="mt-3">
 		            <span class="text-xs text-slate-500 block mb-1.5">Receipts / Proof Attachments</span>
-		            <div class="p-2.5 rounded bg-slate-50 border">${renderExpenseModalAttachments(target.attachments)}</div>
+		            <div class="p-2.5 rounded bg-slate-50 border">${renderExpenseModalAttachments(modalAttachments)}</div>
 		        </div>
 		    `;
 		
