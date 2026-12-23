@@ -14877,37 +14877,52 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 return;
             }
 
-			const stagedList = Array.isArray(window.stagedExpenseAttachments)
-			    ? window.stagedExpenseAttachments
-			    : (Array.isArray(stagedExpenseAttachments) ? stagedExpenseAttachments : []);
-			
+			const cleanCategory = String(formData.get('category') || 'Other').trim();
+			const windowStaged = Array.isArray(window.stagedExpenseAttachments) ? window.stagedExpenseAttachments : [];
+			const localStaged = (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments))
+			    ? stagedExpenseAttachments
+			    : [];
+			const backendStaged = (typeof stagedBackendAttachments !== 'undefined' && Array.isArray(stagedBackendAttachments))
+			    ? stagedBackendAttachments
+			    : [];
+
+			const rawStagedAttachments = windowStaged.length
+			    ? windowStaged
+			    : (localStaged.length ? localStaged : backendStaged);
+
+			const mappedAttachments = rawStagedAttachments
+			    .filter(Boolean)
+			    .map(att => {
+			        if (typeof att === 'string') {
+			            return { name: 'Receipt', size: 0, type: 'image/jpeg', dataUrl: att, fileUrl: att, storagePath: '' };
+			        }
+			        const url = att.fileUrl || att.dataUrl || att.url || '';
+			        return {
+			            name: att.name || 'Receipt',
+			            size: Number(att.size) || 0,
+			            type: att.type || 'image/jpeg',
+			            dataUrl: url,
+			            fileUrl: url,
+			            storagePath: att.storagePath || att.path || ''
+			        };
+			    });
+
+			const sanitizedAttachments = (typeof sanitizePhotosForPayload === 'function')
+			    ? sanitizePhotosForPayload(mappedAttachments)
+			    : mappedAttachments;
+
+			const normalizedAttachments = (Array.isArray(sanitizedAttachments) && sanitizedAttachments.length)
+			    ? sanitizedAttachments
+			    : mappedAttachments.filter(a => /^(https?:\/\/|data:image\/)/i.test(a.fileUrl || a.dataUrl || ''));
+
 			const expenseRecord = {
-			    category: ...,
-			    description: ...,
-			    amount: ...,
-			    date: ...,
+			    category: cleanCategory,
+			    description: cleanDesc,
+			    amount: parsedAmount,
+			    date: rawDate,
 			    status: 'Pending',
-			    attachments: stagedList.map(att => ({
-			        name: att.name || 'Receipt',
-			        size: att.size || 0,
-			        type: att.type || 'image/jpeg',
-			        dataUrl: att.dataUrl || att.fileUrl || att.url || '',
-			        fileUrl: att.fileUrl || att.dataUrl || att.url || '',
-			        storagePath: att.storagePath || att.path || ''
-			    }))
+			    attachments: normalizedAttachments
 			};
-			
-            const rawStagedAttachments =
-                (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments) && stagedExpenseAttachments.length > 0)
-                    ? stagedExpenseAttachments
-                    : ((typeof stagedBackendAttachments !== 'undefined' && Array.isArray(stagedBackendAttachments) && stagedBackendAttachments.length > 0)
-                        ? stagedBackendAttachments
-                        : []);
-            const normalizedAttachments =
-                (typeof sanitizePhotosForPayload === 'function')
-                    ? sanitizePhotosForPayload(rawStagedAttachments)
-                    : [...rawStagedAttachments];
-            expenseRecord.attachments = normalizedAttachments;
 			
             if (!yardDb.expenses) yardDb.expenses = [];
 
