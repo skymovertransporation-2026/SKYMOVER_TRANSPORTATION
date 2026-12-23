@@ -15070,14 +15070,42 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    }).join('');
 		}
 		
+		function ensureYardExpenseViewModal() {
+		    let modal = document.getElementById('yardExpenseViewModal');
+		    if (modal) return modal;
+		
+		    modal = document.createElement('div');
+		    modal.id = 'yardExpenseViewModal';
+		    modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4';
+		    modal.innerHTML = `
+		        <div class="bg-white rounded-xl shadow-xl max-w-xl w-full p-5 space-y-4">
+		            <div class="flex items-center justify-between border-b pb-2.5">
+		                <h3 class="text-base font-bold text-slate-800">Yard Expense Details</h3>
+		                <button type="button" onclick="closeYardExpenseDetailsModal()" class="text-slate-500 hover:text-slate-800 text-sm font-bold">✕</button>
+		            </div>
+		            <div id="yardExpenseViewBody"></div>
+		            <div class="flex justify-end border-t pt-3">
+		                <button type="button" onclick="closeYardExpenseDetailsModal()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-lg text-xs font-semibold">Close</button>
+		            </div>
+		        </div>
+		    `;
+		    modal.addEventListener('click', (e) => {
+		        if (e.target === modal) closeYardExpenseDetailsModal();
+		    });
+		    document.body.appendChild(modal);
+		    return modal;
+		}
+		
 		function openYardExpenseDetailsModal(index) {
-		    const target = (yardDb.expenses || [])[index];
+		    const target = (typeof yardDb !== 'undefined' && Array.isArray(yardDb.expenses))
+		        ? yardDb.expenses[index]
+		        : null;
 		    if (!target) return;
 		
-		    const modal = document.getElementById('yardExpenseViewModal');
+		    const modal = ensureYardExpenseViewModal();
 		    const body = document.getElementById('yardExpenseViewBody');
 		    if (!modal || !body) return;
-		
+	
 		    const isReleased = String(target.status || '').toLowerCase() === 'released';
 		    const safeAmt = Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
 		    const formattedDate = target.date ? new Date(target.date).toLocaleString() : '—';
@@ -15102,8 +15130,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		        </div>
 		    `;
 		
-		    modal.classList.remove('hidden');
+			modal.classList.remove('hidden');
 		    modal.classList.add('flex');
+		    modal.style.display = 'flex';
 		}
 		
 		function closeYardExpenseDetailsModal() {
@@ -15111,7 +15140,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    if (!modal) return;
 		    modal.classList.add('hidden');
 		    modal.classList.remove('flex');
+		    modal.style.display = 'none';
 		}
+		
+		window.openYardExpenseDetailsModal = openYardExpenseDetailsModal;
+		window.closeYardExpenseDetailsModal = closeYardExpenseDetailsModal;		
 		
 		function renderYardReports() {
             deduplicateAllCollections();
