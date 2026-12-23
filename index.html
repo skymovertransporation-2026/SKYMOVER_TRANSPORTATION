@@ -9090,8 +9090,12 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
                     status: expenseRecord.status || 'Pending',
-                    attachments: attachmentsPayload,
-                    expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
+					attachments: attachmentsPayload,
+                    expense_date: expenseRecord.date
+                        ? (typeof toSafeIsoString === 'function'
+                            ? (toSafeIsoString(expenseRecord.date) || new Date().toISOString())
+                            : new Date(expenseRecord.date).toISOString())
+                        : new Date().toISOString(),
                     logged_by: currentUser ? currentUser.email : 'system'
                 }).select().single();
                 if (!error && data) {
@@ -9118,8 +9122,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
             form.elements['category'].value = target.category || 'Other';
             form.elements['description'].value = target.description || '';
-            form.elements['amount'].value = target.amount || 0;
+			form.elements['amount'].value = target.amount || 0;
             form.elements['date'].value = target.date ? target.date.slice(0, 16) : new Date().toISOString().slice(0, 16);
+
+            if (Array.isArray(window.stagedExpenseAttachments)) {
+                window.stagedExpenseAttachments.length = 0;
+                window.stagedExpenseAttachments.push(...(Array.isArray(target.attachments) ? target.attachments : []));
+            }
+            if (typeof renderExpenseUploadPreview === 'function') {
+                renderExpenseUploadPreview();
+            }
 
             const submitBtn = form.querySelector('button[type="submit"]');
             if (submitBtn) {
@@ -9147,10 +9159,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
                     status: expenseRecord.status || 'Pending',
-                    attachments: attachmentsPayload,
+					attachments: attachmentsPayload,
                     released_by: expenseRecord.releasedBy || null,
                     released_at: normalizedReleasedAt,
-                    expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
+                    expense_date: expenseRecord.date
+                        ? (typeof toSafeIsoString === 'function'
+                            ? (toSafeIsoString(expenseRecord.date) || new Date().toISOString())
+                            : new Date(expenseRecord.date).toISOString())
+                        : new Date().toISOString(),
                     updated_at: new Date().toISOString()
                 }).eq('id', recordId);
                 return !error;
