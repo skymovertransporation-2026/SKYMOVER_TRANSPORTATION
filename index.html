@@ -15124,11 +15124,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    const safeAmt = Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
 		    const formattedDate = target.date ? new Date(target.date).toLocaleString() : '—';
 		    const releasedAtText = target.releasedAt ? new Date(target.releasedAt).toLocaleString() : '—';
-		    const modalAttachments = Array.isArray(target.attachments)
-		        ? target.attachments
-		        : (Array.isArray(target.photos)
-		            ? target.photos
-		            : (Array.isArray(target.receipts) ? target.receipts : []));
+			const modalAttachments = Array.isArray(target.attachments)
+			    ? target.attachments
+			    : (Array.isArray(target.photos)
+			        ? target.photos
+			        : (Array.isArray(target.receipts) ? target.receipts : []));
 
 		    body.innerHTML = `
 		        <div class="grid grid-cols-2 gap-3 text-xs">
