@@ -14887,8 +14887,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    : [];
 
 			const rawStagedAttachments = windowStaged.length
-			    ? windowStaged
-			    : (localStaged.length ? localStaged : backendStaged);
+						    ? windowStaged
+						    : localStaged;
 
 			const mappedAttachments = rawStagedAttachments
 			    .filter(Boolean)
@@ -14973,9 +14973,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     alert('✅ Yard operating expense successfully recorded and synced to Database!');
                 }
 
-                deduplicateAllCollections(true);
+				deduplicateAllCollections(true);
                 await saveCloudData();
                 clearYardExpenseForm();
+                if (Array.isArray(window.stagedExpenseAttachments)) window.stagedExpenseAttachments.length = 0;
+                if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments)) stagedExpenseAttachments.length = 0;
+                if (typeof stagedBackendAttachments !== 'undefined' && Array.isArray(stagedBackendAttachments)) stagedBackendAttachments.length = 0;
+                if (typeof renderExpenseUploadPreview === 'function') renderExpenseUploadPreview();
                 renderYardExpenses();
                 renderYardRevenue();
             } finally {
