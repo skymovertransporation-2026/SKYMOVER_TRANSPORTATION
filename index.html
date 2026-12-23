@@ -1067,8 +1067,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         </div>
                         <div class="flex gap-2">
                             <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg font-bold">Record Expense</button>
-                            <button type="button" onclick="clearYardExpenseForm(); clearYardExpenseAttachments();" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Clear Form</button>
-                        </div>
+							<button type="button" onclick="clearYardExpenseForm(); if (typeof clearYardExpenseAttachments === 'function') clearYardExpenseAttachments();" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Clear Form</button>
+						</div>
                     </form>
                 </div>
                 <div class="panel bg-white text-slate-900 p-6 rounded-2xl shadow border border-slate-200">
@@ -5882,68 +5882,100 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if(zone) zone.classList.remove('drag-over');
         }
 
-        function handleDrop(e, type) {
+		function handleDrop(e, type) {
             e.preventDefault();
             e.stopPropagation();
-            let zoneId = 'gateInDropZone';
-            if(type === 'gateOut') zoneId = 'gateOutDropZone';
-            else if(type === 'driverReg') zoneId = 'driverRegDropZone';
-            else if(type === 'backendEntry') zoneId = 'backendEntryDropZone';
-            else if(type === 'driverProof') zoneId = 'driverProofDropZone';
+            const zoneMap = {
+                gateOut: 'gateOutDropZone',
+                driverReg: 'driverRegDropZone',
+                backendEntry: 'backendEntryDropZone',
+                driverProof: 'driverProofDropZone',
+                yardExpense: 'yardExpenseDropZone'
+            };
+            const zoneId = zoneMap[type] || 'gateInDropZone';
 
             const zone = document.getElementById(zoneId);
-            if(zone) zone.classList.remove('drag-over');
-            if(e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-                processFiles(e.dataTransfer.files, type);
+            if (zone) zone.classList.remove('drag-over');
+
+            const files = e && e.dataTransfer ? e.dataTransfer.files : null;
+            if (files && files.length > 0) {
+                processFiles(files, type || 'gateIn');
             }
         }
 
-        async function handleFileInput(e, type) {
-            if(e.target.files && e.target.files.length > 0) {
-                await processFiles(e.target.files, type);
+		async function handleFileInput(e, type) {
+            const files = e && e.target ? e.target.files : null;
+            if (files && files.length > 0) {
+                await processFiles(files, type || 'gateIn');
             }
         }
-
+		
 			let pendingUploadsCount = 0;
 		const activePhotoUploadPromises = new Set();
 		
-        async function processFiles(files, type) {
-            let containerId = 'gateInPhotoPreviewContainer';
-            if(type === 'gateOut') containerId = 'gateOutPhotoPreviewContainer';
-            else if(type === 'driverReg') containerId = 'regDriverFilePreview';
-            else if(type === 'backendEntry') containerId = 'backendEntryFilePreview';
-            else if(type === 'driverProof') containerId = 'driverProofPhotoPreviewContainer';
+async function processFiles(files, type) {
+            const containerMap = {
+                gateIn: 'gateInPhotoPreviewContainer',
+                gateOut: 'gateOutPhotoPreviewContainer',
+                driverReg: 'regDriverFilePreview',
+                backendEntry: 'backendEntryFilePreview',
+                driverProof: 'driverProofPhotoPreviewContainer',
+                yardExpense: 'yardExpensePhotoPreviewContainer'
+            };
+            const containerId = containerMap[type] || 'gateInPhotoPreviewContainer';
 
             const previewContainer = document.getElementById(containerId);
-            if(!previewContainer) return;
+            if (!previewContainer) return;
 
-				for (let file of files) {
-						if (file.size > 50 * 1024 * 1024) {
-						    alert(`⚠️ "${file.name}" exceeds the 50 MB file size limit and was skipped.`);
-						    continue;
-						}		
+            for (let file of files) {
+                if (file.size > 50 * 1024 * 1024) {
+                    alert(`⚠️ "${file.name}" exceeds the 50 MB file size limit and was skipped.`);
+                    continue;
+                }
                 const optimizedFile = await compressImageFile(file);
 
                 const reader = new FileReader();
                 reader.onload = async function(event) {
                     const base64Data = event.target.result;
-                    const tempFileObj = { name: optimizedFile.name, size: (optimizedFile.size / (1024 * 1024)).toFixed(1) + ' MB', dataUrl: base64Data };
+                    const tempFileObj = {
+                        name: optimizedFile.name,
+                        size: (optimizedFile.size / (1024 * 1024)).toFixed(1) + ' MB',
+                        dataUrl: base64Data
+                    };
 
-					let folder = 'general';
+                    let folder = 'general';
                     if (isClientQrMode && (type === 'gateIn' || type === 'gateOut')) folder = 'client-qr';
-                    else if(type === 'gateIn') folder = 'gate-in';
-                    else if(type === 'gateOut') folder = 'gate-out';
-                    else if(type === 'driverReg' || type === 'driverProof') folder = 'drivers';
-                    else if(type === 'backendEntry') folder = 'backend';
+                    else if (type === 'gateIn') folder = 'gate-in';
+                    else if (type === 'gateOut') folder = 'gate-out';
+                    else if (type === 'driverReg' || type === 'driverProof') folder = 'drivers';
+                    else if (type === 'backendEntry') folder = 'backend';
+                    else if (type === 'yardExpense') folder = 'yard-expenses';
 
-                    const fileObj = { name: optimizedFile.name, size: tempFileObj.size, dataUrl: base64Data, localPreviewUrl: base64Data, date: new Date().toISOString(), type: optimizedFile.type };
+                    const fileObj = {
+                        name: optimizedFile.name,
+                        size: tempFileObj.size,
+                        dataUrl: base64Data,
+                        fileUrl: '',
+                        localPreviewUrl: base64Data,
+                        date: new Date().toISOString(),
+                        type: optimizedFile.type
+                    };
 
-                    if(type === 'gateIn') stagedGateInPhotos.push(fileObj);
-                    else if(type === 'gateOut') stagedGateOutPhotos.push(fileObj);
-                    else if(type === 'driverReg') stagedDriverAttachments.push(fileObj);
-                    else if(type === 'backendEntry') stagedBackendAttachments.push(fileObj);
-                    else if(type === 'driverProof') stagedDriverProofPhotos.push(fileObj);
-
+                    if (type === 'gateIn') stagedGateInPhotos.push(fileObj);
+                    else if (type === 'gateOut') stagedGateOutPhotos.push(fileObj);
+                    else if (type === 'driverReg') stagedDriverAttachments.push(fileObj);
+                    else if (type === 'backendEntry') stagedBackendAttachments.push(fileObj);
+                    else if (type === 'driverProof') stagedDriverProofPhotos.push(fileObj);
+                    else if (type === 'yardExpense') {
+                        if (!Array.isArray(window.stagedExpenseAttachments)) {
+                            window.stagedExpenseAttachments = [];
+                        }
+                        window.stagedExpenseAttachments.push(fileObj);
+                        if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments) && stagedExpenseAttachments !== window.stagedExpenseAttachments) {
+                            stagedExpenseAttachments.push(fileObj);
+                        }
+                    }
+					
                     const thumb = document.createElement('div');
                     thumb.className = 'relative w-20 h-20 rounded-xl overflow-hidden border-2 border-sky-500/50 shadow-md bg-slate-900 flex items-center justify-center group';
 
@@ -5964,8 +5996,11 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 					pendingUploadsCount++;
                     const uploadTask = uploadCompressedPhotosToSupabaseStorage(tempFileObj, folder)
-                        .then(storageUrl => {
-                            if (storageUrl) fileObj.dataUrl = storageUrl;
+						.then(storageUrl => {
+                            if (storageUrl) {
+                                fileObj.dataUrl = storageUrl;
+                                fileObj.fileUrl = storageUrl;
+                            }
                         })
                         .finally(() => {
                             pendingUploadsCount = Math.max(0, pendingUploadsCount - 1);
