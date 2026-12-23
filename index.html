@@ -1049,15 +1049,25 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         <button type="button" onclick="clearYardExpenseForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg font-bold text-xs">Clear</button>
                     </div>
                     <form id="yardExpenseForm" onsubmit="handleYardExpenseSubmit(event)" class="space-y-4 text-xs font-medium text-slate-900">
-                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+						<div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                             <div><label class="font-bold text-slate-800 mb-1 block">Expense Category *</label><select name="category" required class="p-2 border rounded-lg w-full bg-white text-slate-900"><option>Crane & Handling Equipment</option><option>Yard Maintenance & Repairs</option><option>Security & Personnel</option><option>Utilities (Water/Electricity)</option><option>Administrative & Permits</option><option>Subscriptions</option><option>Other</option></select></div>
                             <div><label class="font-bold text-slate-800 mb-1 block">Description / Vendor *</label><input name="description" required class="p-2 border rounded-lg w-full bg-white text-slate-900" placeholder="e.g. Forklift fuel / repair"></div>
                             <div><label class="font-bold text-slate-800 mb-1 block">Amount (₱) *</label><input type="number" step="any" name="amount" required class="p-2 border rounded-lg w-full bg-white text-slate-900" placeholder="0.00"></div>
                             <div><label class="font-bold text-slate-800 mb-1 block">Date *</label><input type="datetime-local" name="date" id="expenseDateInput" required class="p-2 border rounded-lg w-full bg-white text-slate-900"></div>
                         </div>
+                        <div class="bg-slate-50 p-4 rounded-xl border-2 border-dashed border-slate-300 transition-all text-center" id="yardExpenseDropZone"
+                             ondragover="handleDragOver(event, 'yardExpenseDropZone')"
+                             ondragleave="handleDragLeave(event, 'yardExpenseDropZone')"
+                             ondrop="handleDrop(event, 'yardExpense')">
+                            <label class="font-bold text-slate-800 mb-1 block"><i class="fa-solid fa-cloud-arrow-up mr-1 text-rose-600"></i> Attach Receipt / Invoice / Proof (Drag &amp; Drop or Browse)</label>
+                            <p class="text-[11px] text-slate-600 mb-3">Images or PDFs uploaded to <code class="font-mono">skymover-attachments</code></p>
+                            <input type="file" id="yardExpenseAttachmentInput" name="attachments" accept="image/*,application/pdf" multiple onchange="handleFileInput(event, 'yardExpense')" class="hidden">
+                            <button type="button" onclick="document.getElementById('yardExpenseAttachmentInput').click()" class="bg-rose-100 hover:bg-rose-200 text-rose-900 px-3 py-1.5 rounded-lg font-bold text-xs transition">Browse Files</button>
+                            <div id="yardExpensePhotoPreviewContainer" class="flex flex-wrap justify-center gap-3 mt-4"></div>
+                        </div>
                         <div class="flex gap-2">
                             <button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg font-bold">Record Expense</button>
-                            <button type="button" onclick="clearYardExpenseForm()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Clear Form</button>
+                            <button type="button" onclick="clearYardExpenseForm(); clearYardExpenseAttachments();" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-2 rounded-lg font-bold">Clear Form</button>
                         </div>
                     </form>
                 </div>
@@ -3666,12 +3676,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if(yBtn3) yBtn3.style.display = 'none';
                 if(yBtn4) yBtn4.style.display = 'none';
                 if(yBtn8) yBtn8.style.display = 'none';
-            } else if (role === 'accounting_reports') {
+			} else if (role === 'accounting_reports') {
                 if(cardBackend) cardBackend.style.display = 'none';
                 if(cardDriver) cardDriver.style.display = 'none';
-                if(yBtn3) yBtn3.style.display = 'none';
-                if(yBtn4) yBtn4.style.display = 'none';
-                if(yBtn8) yBtn8.style.display = 'none';
+                [yBtn1, yBtn2, yBtn3, yBtn4, yBtn5, yBtn8].forEach(b => {
+                    if (b) b.style.display = 'none';
+                });
+                const savedYardTab = localStorage.getItem('skymover_active_yard_tab');
+                if (savedYardTab !== 'yardExpenses' && savedYardTab !== 'yardReports') {
+                    localStorage.setItem('skymover_active_yard_tab', 'yardReports');
+                }
             } else if (role === 'dispatcher') {
                 if(yBtn8) yBtn8.style.display = 'none';
             } else if (role !== 'admin') {
@@ -6417,8 +6431,20 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (noticeEl) noticeEl.classList.add('hidden');
             if (!isClientQrMode) containerSelectedForGateOut();
         }
-        function clearYardExpenseForm() {
+		function clearYardExpenseForm() {
             currentEditingYardExpenseIndex = null;
+            if (Array.isArray(window.stagedYardExpenseAttachments)) {
+                window.stagedYardExpenseAttachments = [];
+            if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments)) {
+                stagedExpenseAttachments.length = 0;
+            }
+            const previewEl = document.getElementById('yardExpenseAttachmentPreview');
+            if (previewEl) previewEl.innerHTML = '';
+            const fileInput = document.getElementById('yardExpenseReceiptInput');
+            if (fileInput) fileInput.value = '';
+            }
+            const previewEl = document.getElementById('yardExpensePhotoPreviewContainer');
+            if (previewEl) previewEl.innerHTML = '';
             const form = document.getElementById('yardExpenseForm');
             if (form) {
                 form.reset();
@@ -6657,10 +6683,13 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } else if (viewName === 'hub') {
                 document.getElementById('viewHub').classList.remove('hidden');
                 renderTransshipmentTable();
-            } else if (viewName === 'yard') {
+			} else if (viewName === 'yard') {
                 document.getElementById('viewYard').classList.remove('hidden');
-                const defaultYardTab = currentUserRole === 'accounting_reports' ? 'yardRevenue' : 'yardDashboard';
-                const savedYardTab = localStorage.getItem('skymover_active_yard_tab') || defaultYardTab;
+                const defaultYardTab = currentUserRole === 'accounting_reports' ? 'yardReports' : 'yardDashboard';
+                let savedYardTab = localStorage.getItem('skymover_active_yard_tab') || defaultYardTab;
+                if (currentUserRole === 'accounting_reports' && !['yardExpenses', 'yardReports'].includes(savedYardTab)) {
+                    savedYardTab = 'yardReports';
+                }
                 switchYardTab(savedYardTab);
             }
         }
@@ -9024,6 +9053,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         status: ex.status || 'Pending',
                         releasedBy: ex.released_by || '',
                         releasedAt: ex.released_at || '',
+                        attachments: Array.isArray(ex.attachments) ? ex.attachments : [],
                         date: ex.expense_date
                             ? formatIsoToLocalDateTimeInput(ex.expense_date)
                             : formatIsoToLocalDateTimeInput(new Date().toISOString())
@@ -9051,15 +9081,23 @@ Skymover Transport is not liable for charges incurred due to operational constra
         async function insertYardExpenseToSupabase(expenseRecord) {
             if (!supabaseClient) return false;
             try {
+                const rawAttachments = Array.isArray(expenseRecord.attachments) ? expenseRecord.attachments : [];
+                const attachmentsPayload = typeof sanitizePhotosForPayload === 'function'
+                    ? sanitizePhotosForPayload(rawAttachments)
+                    : rawAttachments;
                 const { data, error } = await supabaseClient.from('yard_expenses').insert({
                     category: expenseRecord.category,
                     description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
                     status: expenseRecord.status || 'Pending',
+                    attachments: attachmentsPayload,
                     expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
                     logged_by: currentUser ? currentUser.email : 'system'
                 }).select().single();
-                if (!error && data && data.id) expenseRecord.id = data.id;
+                if (!error && data) {
+                    if (data.id) expenseRecord.id = data.id;
+                    if (Array.isArray(data.attachments)) expenseRecord.attachments = data.attachments;
+                }
                 return !error;
             } catch (err) { return false; }
         }
@@ -9094,13 +9132,24 @@ Skymover Transport is not liable for charges incurred due to operational constra
         async function updateYardExpenseInSupabase(recordId, expenseRecord) {
             if (!supabaseClient || !recordId) return false;
             try {
-                const { error } = await supabaseClient.from('yard_expenses').update({
+                const rawAttachments = Array.isArray(expenseRecord.attachments) ? expenseRecord.attachments : [];
+                const attachmentsPayload = typeof sanitizePhotosForPayload === 'function'
+                    ? sanitizePhotosForPayload(rawAttachments)
+                    : rawAttachments;
+                const normalizedReleasedAt = expenseRecord.releasedAt
+                    ? (typeof toSafeIsoString === 'function'
+                        ? toSafeIsoString(expenseRecord.releasedAt)
+                        : new Date(expenseRecord.releasedAt).toISOString())
+                    : null;
+
+				const { error } = await supabaseClient.from('yard_expenses').update({
                     category: expenseRecord.category,
                     description: expenseRecord.description,
                     amount: parseFloat(expenseRecord.amount) || 0,
                     status: expenseRecord.status || 'Pending',
+                    attachments: attachmentsPayload,
                     released_by: expenseRecord.releasedBy || null,
-                    released_at: expenseRecord.releasedAt || null,
+                    released_at: normalizedReleasedAt,
                     expense_date: expenseRecord.date ? new Date(expenseRecord.date).toISOString() : new Date().toISOString(),
                     updated_at: new Date().toISOString()
                 }).eq('id', recordId);
@@ -9155,6 +9204,9 @@ Skymover Transport is not liable for charges incurred due to operational constra
             lastLocalSaveTimestamp = Date.now();
 
             try {
+                if (typeof removeRecordAttachmentsFromStorage === 'function') {
+                    await removeRecordAttachmentsFromStorage(target);
+                }
                 if (supabaseClient) {
                     let delQuery = supabaseClient.from('yard_expenses').delete();
                     if (target.id !== undefined && target.id !== null) {
@@ -11050,7 +11102,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if (tabId !== 'yardGateIn' && tabId !== 'yardGateOut') tabId = 'yardGateIn';
                 localStorage.setItem('skymover_client_qr_tab', tabId);
 			} else {
-                if (currentUserRole === 'accounting_reports' && ['yardGateIn', 'yardGateOut', 'yardBackup', 'yardPortalSettings'].includes(tabId)) {
+                if (currentUserRole === 'accounting_reports' && !['yardExpenses', 'yardReports'].includes(tabId)) {
                     tabId = 'yardRevenue';
                 } else if (currentUserRole === 'dispatcher' && ['yardBackup', 'yardPortalSettings'].includes(tabId)) {
                     tabId = 'yardDashboard';
@@ -14741,7 +14793,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                                     <td style="border: 1px solid #cbd5e1; padding: 6px; text-align: right; font-family: monospace; font-weight: 700;">${fmtPeso(r.amount)}</td>
                                 </tr>
                             `).join('') : `
-                                <tr><td colspan="5" style="border: 1px solid #cbd5e1; padding: 10px; text-align: center; color: #64748b;">No revenue items recorded for ${escapeHtml(selectedMonth)}.</td></tr>
+                                <tr><td colspan="4" style="border: 1px solid #cbd5e1; padding: 10px; text-align: center; color: #64748b;">No revenue items recorded for ${escapeHtml(selectedMonth)}.</td></tr>
                             `}
                         </tbody>
                     </table>
@@ -14811,9 +14863,22 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 description: cleanDesc,
                 amount: parsedAmount,
                 date: rawDate,
-                status: 'Pending'
+                status: 'Pending',
+                attachments: []
             };
 
+            const rawStagedAttachments =
+                (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments) && stagedExpenseAttachments.length > 0)
+                    ? stagedExpenseAttachments
+                    : ((typeof stagedBackendAttachments !== 'undefined' && Array.isArray(stagedBackendAttachments) && stagedBackendAttachments.length > 0)
+                        ? stagedBackendAttachments
+                        : []);
+            const normalizedAttachments =
+                (typeof sanitizePhotosForPayload === 'function')
+                    ? sanitizePhotosForPayload(rawStagedAttachments)
+                    : [...rawStagedAttachments];
+            expenseRecord.attachments = normalizedAttachments;
+			
             if (!yardDb.expenses) yardDb.expenses = [];
 
             if (currentEditingYardExpenseIndex === null) {
@@ -14846,7 +14911,14 @@ Skymover Transport is not liable for charges incurred due to operational constra
                         clearYardExpenseForm();
                         return;
                     }
-                    const updatedRecord = { ...existing, ...expenseRecord, status: existing.status || 'Pending' };
+                    const updatedRecord = {
+                        ...existing,
+                        ...expenseRecord,
+                        status: existing.status || 'Pending',
+                        attachments: normalizedAttachments.length > 0
+                            ? normalizedAttachments
+                            : (Array.isArray(existing.attachments) ? existing.attachments : [])
+                    };
                     yardDb.expenses[currentEditingYardExpenseIndex] = updatedRecord;
                     if (existing.id) await updateYardExpenseInSupabase(existing.id, updatedRecord);
                     alert('✅ Yard operating expense successfully updated and synced to Database!');
@@ -14892,6 +14964,26 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const canRelease = !isClientQrMode && ['admin', 'accounting_reports'].includes(currentUserRole);
             let totalExp = 0;
 
+            const renderExpenseAttachments = (ex) => {
+                const list = Array.isArray(ex.attachments) ? ex.attachments : [];
+                if (!list.length) return '';
+                if (typeof renderPhotoThumbnailsForReport === 'function') {
+                    return `<div class="mt-1.5">${renderPhotoThumbnailsForReport(list, '')}</div>`;
+                }
+                const links = list
+                    .map(att => {
+                        const url = (att && typeof att === 'object')
+                            ? (att.dataUrl || att.fileUrl || att.url || '')
+                            : (typeof att === 'string' ? att : '');
+                        if (!/^https?:\/\//i.test(url)) return '';
+                        const label = (att && typeof att === 'object' && att.name) ? att.name : 'Receipt';
+                        return `<a href="${escapeAttr(url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-700 underline mr-2">${escapeHtml(label)}</a>`;
+                    })
+                    .filter(Boolean)
+                    .join('');
+                return links ? `<div class="mt-1">${links}</div>` : '';
+            };
+			
 			tbody.innerHTML = filteredExpenses.length ? filteredExpenses.map((ex) => {
 			    const safeAmt = Number.isFinite(Number(ex.amount)) ? Number(ex.amount) : 0;
 			    totalExp += safeAmt;
@@ -14923,7 +15015,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			        <tr class="border-b hover:bg-slate-50">
 			            <td class="p-3 font-mono text-[11px]">${ex.date ? escapeHtml(new Date(ex.date).toLocaleString()) : '—'}</td>
 			            <td class="p-3 font-bold text-slate-800">${escapeHtml(ex.category)}</td>
-			            <td class="p-3">${escapeHtml(ex.description)}</td>
+                        <td class="p-3">${escapeHtml(ex.description)}${renderExpenseAttachments(ex)}</td>
 			            <td class="p-3"><span class="pill ${escapeAttr(badgeClass)}">${escapeHtml(statusLabel)}</span></td>
 			            <td class="p-3 text-xs">${releasedByHtml}</td>
 			            <td class="p-3 text-right font-extrabold text-rose-700">₱${safeAmt.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
