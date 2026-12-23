@@ -6433,18 +6433,29 @@ Skymover Transport is not liable for charges incurred due to operational constra
         }
 		function clearYardExpenseForm() {
             currentEditingYardExpenseIndex = null;
+
             if (Array.isArray(window.stagedYardExpenseAttachments)) {
+                window.stagedYardExpenseAttachments.length = 0;
+            } else {
                 window.stagedYardExpenseAttachments = [];
+            }
+
+            if (Array.isArray(window.stagedExpenseAttachments)) {
+                window.stagedExpenseAttachments.length = 0;
+            }
+
             if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments)) {
                 stagedExpenseAttachments.length = 0;
             }
-            const previewEl = document.getElementById('yardExpenseAttachmentPreview');
-            if (previewEl) previewEl.innerHTML = '';
+
             const fileInput = document.getElementById('yardExpenseReceiptInput');
             if (fileInput) fileInput.value = '';
-            }
-            const previewEl = document.getElementById('yardExpensePhotoPreviewContainer');
-            if (previewEl) previewEl.innerHTML = '';
+
+            ['yardExpenseAttachmentPreview', 'yardExpensePhotoPreviewContainer'].forEach((id) => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = '';
+            });
+
             const form = document.getElementById('yardExpenseForm');
             if (form) {
                 form.reset();
@@ -6455,7 +6466,22 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 }
             }
         }
-
+		
+		function clearExpenseUploadState() {
+		    if (Array.isArray(window.stagedExpenseAttachments)) window.stagedExpenseAttachments.length = 0;
+		    if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments)) {
+		        stagedExpenseAttachments.length = 0;
+		    }
+		
+		    const expenseInput = document.querySelector('#yardExpenseForm input[type="file"], #expenseFileInput');
+		    if (expenseInput) expenseInput.value = '';
+		
+		    ['expenseUploadPreview', 'expenseAttachmentPreview', 'yardExpensePhotoPreview'].forEach((id) => {
+		        const el = document.getElementById(id);
+		        if (el) el.innerHTML = '';
+		    });
+		}
+		
 		function parseLocalStorageJsonSafe(key, maxChars = 4_000_000) {
             try {
                 const raw = localStorage.getItem(key);
@@ -14887,8 +14913,8 @@ Skymover Transport is not liable for charges incurred due to operational constra
 			    : [];
 
 			const rawStagedAttachments = windowStaged.length
-						    ? windowStaged
-						    : localStaged;
+			    ? windowStaged
+			    : (localStaged.length ? localStaged : backendStaged);
 
 			const mappedAttachments = rawStagedAttachments
 			    .filter(Boolean)
@@ -14976,10 +15002,6 @@ Skymover Transport is not liable for charges incurred due to operational constra
 				deduplicateAllCollections(true);
                 await saveCloudData();
                 clearYardExpenseForm();
-                if (Array.isArray(window.stagedExpenseAttachments)) window.stagedExpenseAttachments.length = 0;
-                if (typeof stagedExpenseAttachments !== 'undefined' && Array.isArray(stagedExpenseAttachments)) stagedExpenseAttachments.length = 0;
-                if (typeof stagedBackendAttachments !== 'undefined' && Array.isArray(stagedBackendAttachments)) stagedBackendAttachments.length = 0;
-                if (typeof renderExpenseUploadPreview === 'function') renderExpenseUploadPreview();
                 renderYardExpenses();
                 renderYardRevenue();
             } finally {
