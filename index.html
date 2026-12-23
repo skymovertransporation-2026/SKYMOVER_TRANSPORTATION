@@ -15120,15 +15120,24 @@ Skymover Transport is not liable for charges incurred due to operational constra
 		    const body = document.getElementById('yardExpenseViewBody');
 		    if (!modal || !body) return;
 	
+			const formatSafeDate = (val) => {
+			    if (!val) return '—';
+			    const d = new Date(val);
+			    return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString();
+			};
 			const isReleased = String(target.status || '').toLowerCase() === 'released';
-		    const safeAmt = Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 });
-		    const formattedDate = target.date ? new Date(target.date).toLocaleString() : '—';
-		    const releasedAtText = target.releasedAt ? new Date(target.releasedAt).toLocaleString() : '—';
-			const modalAttachments = Array.isArray(target.attachments)
-			    ? target.attachments
-			    : (Array.isArray(target.photos)
-			        ? target.photos
-			        : (Array.isArray(target.receipts) ? target.receipts : []));
+			const safeAmt = Number.isFinite(Number(target.amount))
+			    ? Number(target.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })
+			    : '0.00';
+			const formattedDate = formatSafeDate(target.date);
+			const releasedAtText = formatSafeDate(target.releasedAt);
+			const pickNonEmptyArray = (...candidates) => {
+			    for (const arr of candidates) {
+			        if (Array.isArray(arr) && arr.length) return arr;
+			    }
+			    return Array.isArray(candidates[0]) ? candidates[0] : [];
+			};
+			const modalAttachments = pickNonEmptyArray(target.attachments, target.photos, target.receipts);
 
 		    body.innerHTML = `
 		        <div class="grid grid-cols-2 gap-3 text-xs">
