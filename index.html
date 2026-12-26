@@ -1072,16 +1072,27 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     </form>
                 </div>
                 <div class="panel bg-white text-slate-900 p-6 rounded-2xl shadow border border-slate-200">
-                    <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+					<div class="flex flex-wrap justify-between items-center gap-3 mb-4">
                         <div>
-                            <h3 class="font-bold text-base text-slate-900">Yard Expense Logs</h3>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="font-bold text-base text-slate-900">Yard Expense Logs</h3>
+                                <button type="button" id="yardExpenseMissingProofBadge" onclick="filterMissingReleasedProof()" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[11px] font-extrabold transition" title="Click to view Released expenses missing proof of release">
+                                    <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                                    <span id="yardExpenseMissingProofCount">0</span> Missing Proof
+                                </button>
+                            </div>
                             <p class="text-xs text-slate-600">Monitor all yard operational expenses and outflows.</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <select id="yardExpenseStatusFilter" onchange="renderYardExpenses()" class="p-2 border rounded-lg text-xs bg-slate-50 text-slate-900 font-semibold">
+							<select id="yardExpenseStatusFilter" onchange="renderYardExpenses()" class="p-2 border rounded-lg text-xs bg-slate-50 text-slate-900 font-semibold">
                                 <option value="">All Statuses</option>
                                 <option value="Pending">Pending</option>
                                 <option value="Released">Released</option>
+                            </select>
+                            <select id="yardExpenseProofFilter" onchange="renderYardExpenses()" class="p-2 border rounded-lg text-xs bg-slate-50 text-slate-900 font-semibold">
+                                <option value="">All Proof</option>
+                                <option value="with">With Proof</option>
+                                <option value="missing">Missing Proof</option>
                             </select>
                             <button type="button" onclick="resetYardExpenseFilters()" class="bg-slate-200 hover:bg-slate-300 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800">Reset</button>
                             <button class="bg-slate-200 hover:bg-slate-300 px-3 py-2 rounded-lg text-xs font-semibold text-slate-800" onclick="exportExpensesCSV()">Export Expenses CSV</button>
@@ -1090,7 +1101,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                         <div class="card bg-rose-50 text-slate-900 p-4 rounded-xl border border-rose-200"><div class="text-xs font-bold text-rose-900">TOTAL EXPENSES INCURRED</div><div class="text-2xl font-extrabold text-rose-800 my-1" id="totalExpenseDisplay">₱0.00</div></div>
                     </div>
-					<div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3">Status</th><th class="p-3">Logged By (Maker)</th><th class="p-3">Released By</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Accounting / Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
+					<div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3">Status</th><th class="p-3">Logged By (Maker)</th><th class="p-3">Released By</th><th class="p-3">Proof</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Accounting / Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
                 </div>
             </div>
 
@@ -4210,15 +4221,68 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     clearTimeout(auditRealtimeDebounceTimer);
                 };
 
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'gate_notifications' }, () => {
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'gate_notifications' }, payload => {
                     if (isClientQrMode || isSavingCloudData || isPostLoginQuietWindow()) return;
+                    if (!Array.isArray(pendingClientGateNotifications)) pendingClientGateNotifications = [];
+
+                    const rowStatus = String(payload?.new?.status || '').toUpperCase();
+                    const isReviewed = rowStatus === 'ACCEPTED' || rowStatus === 'REJECTED';
+
+                    if (payload.eventType === 'INSERT' && payload.new) {
+                        if (isReviewed) {
+                            if (rowStatus === 'ACCEPTED') clientQrReviewedCounts.accepted = Number(clientQrReviewedCounts.accepted || 0) + 1;
+                            if (rowStatus === 'REJECTED') clientQrReviewedCounts.rejected = Number(clientQrReviewedCounts.rejected || 0) + 1;
+                        } else {
+                            const existingIdx = pendingClientGateNotifications.findIndex(
+                                r => r && r.id !== undefined && String(r.id) === String(payload.new.id)
+                            );
+                            if (existingIdx >= 0) {
+                                pendingClientGateNotifications[existingIdx] = { ...pendingClientGateNotifications[existingIdx], ...payload.new };
+                            } else {
+                                pendingClientGateNotifications.unshift(payload.new);
+                            }
+                        }
+                    } else if (payload.eventType === 'UPDATE' && payload.new) {
+                        const existingIdx = pendingClientGateNotifications.findIndex(
+                            r => r && r.id !== undefined && String(r.id) === String(payload.new.id)
+                        );
+                        if (isReviewed) {
+                            if (existingIdx >= 0) pendingClientGateNotifications.splice(existingIdx, 1);
+                            if (rowStatus === 'ACCEPTED') clientQrReviewedCounts.accepted = Number(clientQrReviewedCounts.accepted || 0) + 1;
+                            if (rowStatus === 'REJECTED') clientQrReviewedCounts.rejected = Number(clientQrReviewedCounts.rejected || 0) + 1;
+                        } else if (existingIdx >= 0) {
+                            pendingClientGateNotifications[existingIdx] = { ...pendingClientGateNotifications[existingIdx], ...payload.new };
+                        } else {
+                            pendingClientGateNotifications.unshift(payload.new);
+                        }
+                    } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id !== undefined) {
+                        pendingClientGateNotifications = pendingClientGateNotifications.filter(
+                            r => !r || String(r.id) !== String(payload.old.id)
+                        );
+                    } else {
+                        return;
+                    }
+
+                    const pendingCount = pendingClientGateNotifications.length;
+                    const totalAccepted = Number(clientQrReviewedCounts.accepted || 0);
+                    const totalRejected = Number(clientQrReviewedCounts.rejected || 0);
+                    clientQrSubmissionStats = {
+                        all: pendingCount + totalAccepted + totalRejected,
+                        pending: pendingCount,
+                        accepted: totalAccepted,
+                        rejected: totalRejected
+                    };
+
                     clearTimeout(gateNotifDebounceTimer);
                     gateNotifDebounceTimer = setTimeout(() => {
-                        if (typeof fetchClientGateNotifications === 'function') {
-                            fetchClientGateNotifications();
+                        if (typeof renderClientGateNotificationsTable === 'function') {
+                            renderClientGateNotificationsTable();
+                        }
+                        if (typeof refreshYardDashboard === 'function') {
+                            refreshYardDashboard();
                         }
                         pulseRealtimeSyncStatus('Live Client QR Request');
-                    }, 350);
+                    }, 150);
                 });
 
                 // 1. Unified Enterprise DB Listener
@@ -4381,22 +4445,100 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     refreshDriverSmsInbox();
                 });
 
-				const scheduleRealtimeYardSync = () => {
-				    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500) || isPostLoginQuietWindow()) return;
+					const mapRealtimeContainerRow = (c) => {
+				    const rawLoggedBy = c.logged_by || '';
+				    const flagClientQr = Boolean(rawLoggedBy === 'client_qr' || c.waiver_signature);
+				    return {
+				        id: c.id,
+				        loggedBy: rawLoggedBy,
+				        logged_by: rawLoggedBy,
+				        isClientQr: flagClientQr,
+				        waiverSignature: c.waiver_signature || '',
+				        waiver_signature: c.waiver_signature || '',
+				        number: c.container_number,
+				        size: c.size,
+				        type: c.container_type || 'Dry',
+				        line: c.shipping_line,
+				        truckingName: c.trucking_name || '',
+				        plate: c.truck_plate,
+				        driver: c.driver_name || '',
+				        condition: c.condition || 'Good',
+				        status: c.status || 'Available',
+				        block: c.block || 'A',
+				        bay: c.bay || 'BAY-1',
+				        row: c.yard_row || 'GROUND',
+				        tier: c.tier || '1',
+				        vanInAmount: Number(c.van_in_amount || 0),
+				        vanInStats: c.van_in_status || 'PAID',
+				        vanOutAmount: Number(c.van_out_amount || 0),
+				        date: formatIsoToLocalDateTimeInput(c.gate_in_date),
+				        etaDate: formatIsoToLocalDateTimeInput(c.eta_date),
+				        gateInToD: c.gate_in_tod || 'MORNING',
+				        gateOutDate: c.gate_out_date ? formatIsoToLocalDateTimeInput(c.gate_out_date) : null,
+				        etaPulloutDate: c.eta_pullout_date ? formatIsoToLocalDateTimeInput(c.eta_pullout_date) : null,
+				        gateOutToD: c.gate_out_tod || null,
+				        releaseCustomer: c.release_customer || '',
+				        storageFeeType: c.storage_fee_type || '',
+				        storageRate: c.storage_rate !== null && c.storage_rate !== undefined ? Number(c.storage_rate) : null,
+				        storageDays: c.storage_days !== null && c.storage_days !== undefined ? Number(c.storage_days) : null,
+				        totalBilledAmount: c.total_billed_amount !== null && c.total_billed_amount !== undefined ? Number(c.total_billed_amount) : null,
+				        remarks: c.remarks || '',
+				        photos: Array.isArray(c.photos) ? c.photos : [],
+				        releasePhotos: Array.isArray(c.release_photos) ? c.release_photos : []
+				    };
+				};
+
+				const mapRealtimeMovementRow = (m) => {
+				    const rawLoggedBy = m.logged_by || '';
+				    return {
+				        id: m.id,
+				        loggedBy: rawLoggedBy,
+				        logged_by: rawLoggedBy,
+				        isClientQr: rawLoggedBy === 'client_qr',
+				        date: formatIsoToLocalDateTimeInput(m.movement_date),
+				        kind: m.movement_kind,
+				        container: m.container_number,
+				        size: m.size || '',
+				        type: m.container_type || '',
+				        line: m.shipping_line || '',
+				        truckingName: m.trucking_name || '',
+				        plate: m.truck_plate || '',
+				        driver: m.driver_name || '',
+				        customer: m.customer || '',
+				        condition: m.condition || '',
+				        status: m.status || '',
+				        equipment: m.equipment || '',
+				        block: m.block || '',
+				        bay: m.bay || '',
+				        row: m.yard_row || '',
+				        tier: m.tier || '',
+				        storageFeeType: m.storage_fee_type || '',
+				        storageRate: m.storage_rate !== null && m.storage_rate !== undefined ? Number(m.storage_rate) : null,
+				        storageDays: m.storage_days || 0,
+				        vanInAmount: Number(m.van_in_amount || 0),
+				        vanInStats: m.van_in_status || '',
+				        vanOutAmount: Number(m.van_out_amount || 0),
+				        amount: Number(m.amount || 0),
+				        totalAmount: Number(m.total_amount || m.amount || 0),
+				        gateInToD: m.movement_kind === 'GATE-IN' ? (m.time_of_day || '') : '',
+				        gateOutToD: m.movement_kind === 'GATE-OUT' ? (m.time_of_day || '') : '',
+				        etaDate: formatIsoToLocalDateTimeInput(m.eta_date),
+				        etaPulloutDate: formatIsoToLocalDateTimeInput(m.eta_pullout_date),
+				        remarks: m.remarks || '',
+				        photos: Array.isArray(m.photos) ? m.photos : []
+				    };
+				};
+
+				const scheduleYardUiRefresh = () => {
 				    clearTimeout(yardRealtimeDebounceTimer);
-				    yardRealtimeDebounceTimer = setTimeout(async () => {
-				        await Promise.allSettled([
-				            fetchYardContainersFromSupabase(true),
-				            fetchYardMovementsFromSupabase(true),
-				            fetchYardRevenuesFromSupabase(true)
-				        ]);
+				    yardRealtimeDebounceTimer = setTimeout(() => {
 				        deduplicateAllCollections();
+				        safeLocalStorageSet(YARD_KEY, yardDb);
 				        refreshYard();
 				        refreshYardDashboard();
 				        renderYardReports();
-				        renderYardRevenue();
 				        populateYardOutContainerDropdown();
-				    }, 250);
+				    }, 150);
 				};
 				
 				const scheduleAuditTrailRefresh = () => {
@@ -4412,17 +4554,152 @@ Skymover Transport is not liable for charges incurred due to operational constra
 
 				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'geofence_zones' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchLogiTrackDataFromSupabase(); });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'fleet_expenses' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchFleetExpensesFromSupabase(); });
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_expenses' }, () => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
-                    fetchYardExpensesFromSupabase();
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_expenses' }, payload => {
+                    if (isSavingCloudData || isSubmittingYardExpense || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
+                    if (!Array.isArray(yardDb.expenses)) yardDb.expenses = [];
+
+                    const mapRow = (ex) => ({
+                        id: ex.id,
+                        category: ex.category,
+                        description: ex.description,
+                        amount: Number(ex.amount || 0),
+                        status: ex.status || 'Pending',
+                        loggedBy: ex.logged_by || '',
+                        releasedBy: ex.released_by || '',
+                        releasedAt: ex.released_at || '',
+                        proofUpdatedBy: ex.proof_updated_by || '',
+                        proofUpdatedAt: ex.proof_updated_at || '',
+                        attachments: Array.isArray(ex.attachments) ? ex.attachments : [],
+                        date: ex.expense_date
+                            ? formatIsoToLocalDateTimeInput(ex.expense_date)
+                            : formatIsoToLocalDateTimeInput(new Date().toISOString())
+                    });
+
+                    if (payload.eventType === 'INSERT' && payload.new) {
+                        const mapped = mapRow(payload.new);
+                        const existingIdx = yardDb.expenses.findIndex(e => e && e.id !== undefined && String(e.id) === String(mapped.id));
+                        if (existingIdx >= 0) {
+                            yardDb.expenses[existingIdx] = { ...yardDb.expenses[existingIdx], ...mapped };
+                        } else {
+                            yardDb.expenses.unshift(mapped);
+                        }
+                    } else if (payload.eventType === 'UPDATE' && payload.new) {
+                        const mapped = mapRow(payload.new);
+                        const existingIdx = yardDb.expenses.findIndex(e => e && e.id !== undefined && String(e.id) === String(mapped.id));
+                        if (existingIdx >= 0) {
+                            yardDb.expenses[existingIdx] = { ...yardDb.expenses[existingIdx], ...mapped };
+                        } else {
+                            yardDb.expenses.unshift(mapped);
+                        }
+                    } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id !== undefined) {
+                        yardDb.expenses = yardDb.expenses.filter(e => !e || String(e.id) !== String(payload.old.id));
+                    } else {
+                        return;
+                    }
+
+                    safeLocalStorageSet(YARD_KEY, yardDb);
+                    renderYardExpenses();
+                    renderYardRevenue();
+                    pulseRealtimeSyncStatus('Live Expense Sync');
                 });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'maintenance_logs' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchMaintenanceLogsFromSupabase(); });
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_containers' }, scheduleRealtimeYardSync);
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_revenues' }, async () => {
-                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
-                    await fetchYardRevenuesFromSupabase(false);
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_containers' }, payload => {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500) || isPostLoginQuietWindow()) return;
+                    if (!Array.isArray(yardDb.containers)) yardDb.containers = [];
+
+                    if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+                        const mapped = mapRealtimeContainerRow(payload.new);
+                        const existingIdx = yardDb.containers.findIndex(
+                            c => c && c.id !== undefined && String(c.id) === String(mapped.id)
+                        );
+                        if (existingIdx >= 0) {
+                            yardDb.containers[existingIdx] = { ...yardDb.containers[existingIdx], ...mapped };
+                        } else {
+                            yardDb.containers.unshift(mapped);
+                        }
+                    } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id !== undefined) {
+                        yardDb.containers = yardDb.containers.filter(
+                            c => !c || String(c.id) !== String(payload.old.id)
+                        );
+                    } else {
+                        return;
+                    }
+
+                    scheduleYardUiRefresh();
+                    pulseRealtimeSyncStatus('Live Container Sync');
                 });
-                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_movements' }, scheduleRealtimeYardSync);
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_revenues' }, payload => {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 2500) || isPostLoginQuietWindow()) return;
+                    if (!Array.isArray(yardDb.revenues)) yardDb.revenues = [];
+
+                    const mapRevenueRow = (r) => {
+                        const rawLoggedBy = r.logged_by || '';
+                        const mappedRev = {
+                            id: r.id,
+                            loggedBy: rawLoggedBy,
+                            logged_by: rawLoggedBy,
+                            isClientQr: rawLoggedBy === 'client_qr',
+                            date: formatIsoToLocalDateTimeInput(r.transaction_date),
+                            source: r.source_type || 'Yard Fee',
+                            container: r.container_number || '',
+                            equipment: r.equipment || '',
+                            amount: Number(r.amount || 0)
+                        };
+                        if (!mappedRev.equipment && typeof resolveRevenueEquipmentType === 'function') {
+                            mappedRev.equipment = resolveRevenueEquipmentType(mappedRev) || '';
+                        }
+                        return mappedRev;
+                    };
+
+                    if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+                        const mapped = mapRevenueRow(payload.new);
+                        const existingIdx = yardDb.revenues.findIndex(
+                            r => r && r.id !== undefined && String(r.id) === String(mapped.id)
+                        );
+                        if (existingIdx >= 0) {
+                            yardDb.revenues[existingIdx] = { ...yardDb.revenues[existingIdx], ...mapped };
+                        } else {
+                            yardDb.revenues.unshift(mapped);
+                        }
+                    } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id !== undefined) {
+                        yardDb.revenues = yardDb.revenues.filter(
+                            r => !r || String(r.id) !== String(payload.old.id)
+                        );
+                    } else {
+                        return;
+                    }
+
+                    deduplicateAllCollections();
+                    safeLocalStorageSet(YARD_KEY, yardDb);
+                    renderYardRevenue();
+                    refreshYardDashboard();
+                    pulseRealtimeSyncStatus('Live Revenue Sync');
+                });
+				channel.on('postgres_changes', { event: '*', schema: 'public', table: 'yard_movements' }, payload => {
+                    if (isSavingCloudData || (Date.now() - lastLocalSaveTimestamp < 1500) || isPostLoginQuietWindow()) return;
+                    if (!Array.isArray(yardDb.movements)) yardDb.movements = [];
+
+                    if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+                        const mapped = mapRealtimeMovementRow(payload.new);
+                        const existingIdx = yardDb.movements.findIndex(
+                            m => m && m.id !== undefined && String(m.id) === String(mapped.id)
+                        );
+                        if (existingIdx >= 0) {
+                            yardDb.movements[existingIdx] = { ...yardDb.movements[existingIdx], ...mapped };
+                        } else {
+                            yardDb.movements.unshift(mapped);
+                        }
+                    } else if (payload.eventType === 'DELETE' && payload.old && payload.old.id !== undefined) {
+                        yardDb.movements = yardDb.movements.filter(
+                            m => !m || String(m.id) !== String(payload.old.id)
+                        );
+                    } else {
+                        return;
+                    }
+
+                    scheduleYardUiRefresh();
+                    pulseRealtimeSyncStatus('Live Movement Sync');
+                });
                 channel.on('postgres_changes', { event: '*', schema: 'public', table: 'hub_locations' }, () => { if (!isSavingCloudData && !isPostLoginQuietWindow()) fetchHubLocationsFromSupabase(); });
                 channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'audit_logs' }, scheduleAuditTrailRefresh);
                 channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'skymover_audit_logs' }, scheduleAuditTrailRefresh);
@@ -9135,10 +9412,12 @@ async function processFiles(files, type) {
                         category: ex.category,
                         description: ex.description,
                         amount: Number(ex.amount || 0),
-                        status: ex.status || 'Pending',
+						status: ex.status || 'Pending',
 						loggedBy: ex.logged_by || '',
                         releasedBy: ex.released_by || '',
                         releasedAt: ex.released_at || '',
+                        proofUpdatedBy: ex.proof_updated_by || '',
+                        proofUpdatedAt: ex.proof_updated_at || '',
                         attachments: Array.isArray(ex.attachments) ? ex.attachments : [],
                         date: ex.expense_date
                             ? formatIsoToLocalDateTimeInput(ex.expense_date)
@@ -15109,7 +15388,9 @@ async function processFiles(files, type) {
 
 		function resetYardExpenseFilters() {
             const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
+            const proofFilterEl = document.getElementById('yardExpenseProofFilter');
             if (statusFilterEl) statusFilterEl.value = '';
+            if (proofFilterEl) proofFilterEl.value = '';
             renderYardExpenses();
         }
 
@@ -15130,8 +15411,10 @@ async function processFiles(files, type) {
                 expenseFormPanel.style.display = (canCreate || currentEditingYardExpenseIndex !== null) ? 'block' : 'none';
             }
 
-            const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
+			const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
             const selectedStatus = (statusFilterEl && typeof statusFilterEl.value === 'string' ? statusFilterEl.value : '').trim().toLowerCase();
+            const proofFilterEl = document.getElementById('yardExpenseProofFilter');
+            const selectedProof = (proofFilterEl && typeof proofFilterEl.value === 'string' ? proofFilterEl.value : '').trim().toLowerCase();
 
             const indexedExpenses = (yardDb.expenses || []).map((ex, idx) => ({
                 ...ex,
@@ -15155,9 +15438,15 @@ async function processFiles(files, type) {
                         })
                         : indexedExpenses;
 
-            const filteredExpenses = selectedStatus
+            const statusFilteredExpenses = selectedStatus
                 ? roleScopedExpenses.filter(ex => String(ex.status || 'Pending').trim().toLowerCase() === selectedStatus)
                 : roleScopedExpenses;
+
+            const filteredExpenses = selectedProof === 'with'
+                ? statusFilteredExpenses.filter(ex => Array.isArray(ex.attachments) && ex.attachments.length > 0)
+                : selectedProof === 'missing'
+                    ? statusFilteredExpenses.filter(ex => !Array.isArray(ex.attachments) || ex.attachments.length === 0)
+                    : statusFilteredExpenses;
             let totalExp = 0;
 
             const renderExpenseAttachments = (ex) => {
@@ -15204,7 +15493,10 @@ async function processFiles(files, type) {
 			        const adminEditReleasedBtn = isAdmin
 			            ? ` <button type="button" onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>`
 			            : '';
-			        actionsHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>${adminEditReleasedBtn}`;
+			        const checkerAttachProofBtn = isChecker
+			            ? ` <button type="button" onclick="openAttachReleaseProofModal(${safeIdx})" class="bg-teal-100 hover:bg-teal-200 text-teal-900 px-2.5 py-1 rounded font-bold text-[10px]"><i class="fa-solid fa-paperclip mr-1"></i>Edit Proof</button>`
+			            : '';
+			        actionsHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>${checkerAttachProofBtn}${adminEditReleasedBtn}`;
 			    } else if (isAdmin) {
 			        actionsHtml = `${acceptBtn} <button type="button" onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>
 			        <button type="button" onclick="deleteYardExpenseEntry(${safeIdx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>`;
@@ -15216,22 +15508,67 @@ async function processFiles(files, type) {
 			        ? `<div class="font-semibold text-slate-700 truncate max-w-[160px]" title="${escapeAttr(ex.loggedBy)}">${escapeHtml(ex.loggedBy)}</div>`
 			        : '<span class="text-slate-400 italic text-[11px]">—</span>';
 
+				const attList = Array.isArray(ex.attachments) ? ex.attachments : [];
+				const firstValidUrl = attList
+				    .map(att => (typeof getExpenseAttachmentUrl === 'function'
+				        ? getExpenseAttachmentUrl(att)
+				        : (typeof att === 'string' ? att : (att?.dataUrl || att?.fileUrl || att?.url || ''))))
+				    .find(u => /^https?:\/\//i.test(u));
+				const isMissingReleasedProof = isReleased && attList.length === 0;
+				const rowHighlightClass = isMissingReleasedProof
+				    ? 'bg-amber-50/70 hover:bg-amber-50'
+				    : 'hover:bg-slate-50';
+
+				const proofBadgeHtml = attList.length
+				    ? `<button type="button" onclick="openYardExpenseDetailsModal(${safeIdx})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-bold transition" title="View ${attList.length} attachment(s)"><i class="fa-solid fa-paperclip"></i>${attList.length}</button>${firstValidUrl ? ` <a href="${escapeAttr(firstValidUrl)}" target="_blank" rel="noopener noreferrer" class="text-sky-600 hover:text-sky-800 text-[10px] ml-1" title="Open latest proof in new tab"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>` : ''}`
+				    : (isMissingReleasedProof
+				        ? (canRelease
+				            ? `<button type="button" onclick="openAttachReleaseProofModal(${safeIdx})" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-[10px] font-bold transition cursor-pointer" title="Click to attach proof of release"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i>Missing</button>`
+				            : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold"><i class="fa-solid fa-triangle-exclamation text-amber-600"></i>Missing</span>')
+				        : '<span class="text-slate-400 italic text-[10px]">None</span>');
+
 			    return `
-			        <tr class="border-b hover:bg-slate-50">
+			        <tr class="border-b ${rowHighlightClass}">
 			            <td class="p-3 font-mono text-[11px]">${ex.date ? escapeHtml(new Date(ex.date).toLocaleString()) : '—'}</td>
 			            <td class="p-3 font-bold text-slate-800">${escapeHtml(ex.category)}</td>
                         <td class="p-3">${escapeHtml(ex.description)}${renderExpenseAttachments(ex)}</td>
 			            <td class="p-3"><span class="pill ${escapeAttr(badgeClass)}">${escapeHtml(statusLabel)}</span></td>
 			            <td class="p-3 text-xs">${loggedByHtml}</td>
 			            <td class="p-3 text-xs">${releasedByHtml}</td>
+			            <td class="p-3 whitespace-nowrap">${proofBadgeHtml}</td>
 			            <td class="p-3 text-right font-extrabold text-rose-700">₱${safeAmt.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                         <td class="p-3 text-right space-x-1">${viewBtn} ${actionsHtml}</td>
                     </tr>
                 `;
-            }).join('') : '<tr><td colspan="8" class="p-4 text-center text-slate-500">No expense records found for selected filter.</td></tr>';
+            }).join('') : '<tr><td colspan="9" class="p-4 text-center text-slate-500">No expense records found for selected filter.</td></tr>';
 
-            const totalExpEl = document.getElementById('totalExpenseDisplay');
+			const totalExpEl = document.getElementById('totalExpenseDisplay');
             if (totalExpEl) totalExpEl.innerText = '₱' + totalExp.toLocaleString('en-US', { minimumFractionDigits: 2 });
+
+            const missingReleasedCount = roleScopedExpenses.filter(ex => {
+                const isRel = String(ex.status || '').trim().toLowerCase() === 'released';
+                const hasAtt = Array.isArray(ex.attachments) && ex.attachments.length > 0;
+                return isRel && !hasAtt;
+            }).length;
+
+            const missingBadgeEl = document.getElementById('yardExpenseMissingProofBadge');
+            const missingCountEl = document.getElementById('yardExpenseMissingProofCount');
+            if (missingBadgeEl && missingCountEl) {
+                missingCountEl.textContent = String(missingReleasedCount);
+                if (missingReleasedCount > 0) {
+                    missingBadgeEl.classList.remove('hidden');
+                } else {
+                    missingBadgeEl.classList.add('hidden');
+                }
+            }
+        }
+
+        function filterMissingReleasedProof() {
+            const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
+            const proofFilterEl = document.getElementById('yardExpenseProofFilter');
+            if (statusFilterEl) statusFilterEl.value = 'Released';
+            if (proofFilterEl) proofFilterEl.value = 'missing';
+            renderYardExpenses();
         }
 
 		function getExpenseAttachmentUrl(att) {
@@ -15305,6 +15642,7 @@ async function processFiles(files, type) {
 			    : '0.00';
 			const formattedDate = formatSafeDate(target.date);
 			const releasedAtText = formatSafeDate(target.releasedAt);
+			const proofUpdatedAtText = formatSafeDate(target.proofUpdatedAt);
 			const pickNonEmptyArray = (...candidates) => {
 			    for (const arr of candidates) {
 			        if (Array.isArray(arr) && arr.length) return arr;
@@ -15322,13 +15660,23 @@ async function processFiles(files, type) {
 		            <div class="col-span-2"><span class="text-slate-500 block">Logged By (Maker)</span><span class="font-semibold text-slate-800">${escapeHtml(target.loggedBy || '—')}</span></div>
 		            <div><span class="text-slate-500 block">Released By</span><span class="text-slate-800">${escapeHtml(target.releasedBy || '—')}</span></div>
 		            <div><span class="text-slate-500 block">Released At</span><span class="text-slate-800">${escapeHtml(releasedAtText)}</span></div>
+		            <div><span class="text-slate-500 block">Proof Last Updated By</span><span class="font-semibold text-teal-800">${escapeHtml(target.proofUpdatedBy || '—')}</span></div>
+		            <div><span class="text-slate-500 block">Proof Last Updated At</span><span class="font-mono text-slate-800">${escapeHtml(proofUpdatedAtText)}</span></div>
 		        </div>
 		        <div class="mt-3">
 		            <span class="text-xs text-slate-500 block mb-1">Description / Vendor</span>
 		            <div class="p-2.5 rounded bg-slate-50 border text-xs text-slate-800 whitespace-pre-wrap">${escapeHtml(target.description || '')}</div>
 		        </div>
+			const canEditProof = !isClientQrMode && ['admin', 'accounting_reports', 'accounting_reports_checker'].includes(currentUserRole);
+			const modalProofActionBtn = canEditProof
+			    ? `<button type="button" onclick="closeYardExpenseDetailsModal(); reopenDetailsAfterProofSave = true; openAttachReleaseProofModal(${Number(index)});" class="inline-flex items-center gap-1 bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold transition shadow-sm"><i class="fa-solid fa-paperclip"></i>${modalAttachments.length ? 'Edit Proof' : 'Attach Proof'}</button>`
+			    : '';
+
 		        <div class="mt-3">
-		            <span class="text-xs text-slate-500 block mb-1.5">Receipts / Proof Attachments</span>
+		            <div class="flex items-center justify-between gap-2 mb-1.5">
+		                <span class="text-xs text-slate-500">Receipts / Proof Attachments</span>
+		                ${modalProofActionBtn}
+		            </div>
 		            <div class="p-2.5 rounded bg-slate-50 border">${renderExpenseModalAttachments(modalAttachments)}</div>
 		        </div>
 		    `;
@@ -15338,16 +15686,224 @@ async function processFiles(files, type) {
 		    modal.style.display = 'flex';
 		}
 		
-		function closeYardExpenseDetailsModal() {
+function closeYardExpenseDetailsModal() {
 		    const modal = document.getElementById('yardExpenseViewModal');
 		    if (!modal) return;
 		    modal.classList.add('hidden');
 		    modal.classList.remove('flex');
 		    modal.style.display = 'none';
 		}
+
+		let currentProofExpenseIndex = null;
+		let stagedReleaseProofAttachments = [];
+		let reopenDetailsAfterProofSave = false;
+
+		function openAttachReleaseProofModal(index) {
+		    if (!canApproveOrReleaseExpense("attach or edit proof of release")) return;
+		    const target = (typeof yardDb !== 'undefined' && Array.isArray(yardDb.expenses))
+		        ? yardDb.expenses[index]
+		        : null;
+		    if (!target) return;
+
+		    currentProofExpenseIndex = index;
+		    stagedReleaseProofAttachments = Array.isArray(target.attachments)
+		        ? target.attachments.map(a => (typeof a === 'object' && a !== null ? { ...a } : a))
+		        : [];
+
+		    let modal = document.getElementById('yardExpenseProofModal');
+		    if (!modal) {
+		        modal = document.createElement('div');
+		        modal.id = 'yardExpenseProofModal';
+		        modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 p-4';
+		        modal.innerHTML = `
+		            <div class="bg-white rounded-xl shadow-xl max-w-lg w-full p-5 space-y-4 text-slate-900">
+		                <div class="flex items-center justify-between border-b pb-2.5">
+		                    <h3 class="text-base font-bold text-slate-800"><i class="fa-solid fa-paperclip text-teal-600 mr-1.5"></i>Attach / Edit Proof of Release</h3>
+		                    <button type="button" onclick="closeAttachReleaseProofModal()" class="text-slate-500 hover:text-slate-800 text-sm font-bold">✕</button>
+		                </div>
+		                <div id="yardExpenseProofMeta" class="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3"></div>
+		                <div class="space-y-2 text-xs">
+		                    <label class="font-bold text-slate-700 block">Upload Proof of Release (Images or PDFs, max 50 MB)</label>
+		                    <input type="file" id="yardExpenseProofFileInput" accept="image/*,application/pdf" multiple onchange="handleReleaseProofFileSelect(event)" class="w-full p-2 border border-slate-300 rounded-lg bg-slate-50 text-xs">
+		                    <div id="yardExpenseProofPreviewList" class="flex flex-wrap gap-2 pt-2"></div>
+		                </div>
+		                <div class="flex justify-end gap-2 border-t pt-3">
+		                    <button type="button" onclick="closeAttachReleaseProofModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 px-4 py-1.5 rounded-lg text-xs font-semibold">Cancel</button>
+		                    <button type="button" id="saveReleaseProofBtn" onclick="saveReleaseProofAttachments()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold">Save Proof</button>
+		                </div>
+		            </div>
+		        `;
+		        modal.addEventListener('click', (e) => {
+		            if (e.target === modal) closeAttachReleaseProofModal();
+		        });
+		        document.body.appendChild(modal);
+		    }
+
+		    const metaEl = document.getElementById('yardExpenseProofMeta');
+		    if (metaEl) {
+		        metaEl.innerHTML = `
+		            <div><strong>Description:</strong> ${escapeHtml(target.description || '—')}</div>
+		            <div><strong>Amount:</strong> <span class="font-bold text-rose-700">₱${Number(target.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}</span> • <strong>Status:</strong> ${escapeHtml(target.status || 'Released')}</div>
+		        `;
+		    }
+
+		    const fileInput = document.getElementById('yardExpenseProofFileInput');
+		    if (fileInput) fileInput.value = '';
+		    renderReleaseProofPreviewList();
+
+		    modal.classList.remove('hidden');
+		    modal.classList.add('flex');
+		    modal.style.display = 'flex';
+		}
+
+		function closeAttachReleaseProofModal(preserveReopenFlag = false) {
+		    const modal = document.getElementById('yardExpenseProofModal');
+		    if (modal) {
+		        modal.classList.add('hidden');
+		        modal.classList.remove('flex');
+		        modal.style.display = 'none';
+		    }
+		    currentProofExpenseIndex = null;
+		    stagedReleaseProofAttachments = [];
+		    if (!preserveReopenFlag) reopenDetailsAfterProofSave = false;
+		}
+
+		function renderReleaseProofPreviewList() {
+		    const listEl = document.getElementById('yardExpenseProofPreviewList');
+		    if (!listEl) return;
+		    if (!stagedReleaseProofAttachments.length) {
+		        listEl.innerHTML = '<span class="text-slate-400 italic text-xs">No proof files attached yet.</span>';
+		        return;
+		    }
+		    listEl.innerHTML = stagedReleaseProofAttachments.map((att, idx) => {
+		        const name = (att && typeof att === 'object' && att.name) ? att.name : `Attachment ${idx + 1}`;
+		        const url = getExpenseAttachmentUrl(att);
+		        const isImg = att && att.type && String(att.type).startsWith('image/');
+		        return `
+		            <div class="relative flex items-center gap-2 bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px]">
+		                ${isImg && url ? `<img src="${escapeAttr(url)}" class="w-8 h-8 object-cover rounded border" alt="${escapeAttr(name)}">` : `<i class="fa-solid fa-file-pdf text-rose-500"></i>`}
+		                <span class="max-w-[140px] truncate font-medium" title="${escapeAttr(name)}">${escapeHtml(name)}</span>
+		                <button type="button" onclick="removeStagedReleaseProof(${idx})" class="text-rose-600 hover:text-rose-800 font-bold ml-1" title="Remove">✕</button>
+		            </div>
+		        `;
+		    }).join('');
+		}
+
+		function removeStagedReleaseProof(idx) {
+		    stagedReleaseProofAttachments.splice(idx, 1);
+		    renderReleaseProofPreviewList();
+		}
+
+		async function handleReleaseProofFileSelect(event) {
+		    const files = event?.target?.files;
+		    if (!files || !files.length) return;
+
+		    const saveBtn = document.getElementById('saveReleaseProofBtn');
+		    if (saveBtn) {
+		        saveBtn.disabled = true;
+		        saveBtn.textContent = 'Uploading...';
+		    }
+
+		    try {
+		        for (const file of files) {
+		            if (file.size > 50 * 1024 * 1024) {
+		                showSkymoverNotice(`"${file.name}" exceeds the 50 MB limit and was skipped.`, 'warning');
+		                continue;
+		            }
+		            const optimized = await compressImageFile(file);
+		            const dataUrl = await new Promise((resolve) => {
+		                const reader = new FileReader();
+		                reader.onload = (ev) => resolve(ev.target.result);
+		                reader.readAsDataURL(optimized);
+		            });
+
+		            const tempObj = { name: optimized.name, dataUrl };
+		            const uploadedUrl = await uploadCompressedPhotosToSupabaseStorage(tempObj, 'yard-expenses');
+
+		            stagedReleaseProofAttachments.push({
+		                name: optimized.name,
+		                size: (optimized.size / (1024 * 1024)).toFixed(2) + ' MB',
+		                type: optimized.type || 'image/jpeg',
+		                dataUrl: uploadedUrl || dataUrl,
+		                fileUrl: uploadedUrl || dataUrl,
+		                date: new Date().toISOString()
+		            });
+		        }
+		        renderReleaseProofPreviewList();
+		    } finally {
+		        if (saveBtn) {
+		            saveBtn.disabled = false;
+		            saveBtn.textContent = 'Save Proof';
+		        }
+		    }
+		}
+
+		async function saveReleaseProofAttachments() {
+		    if (!canApproveOrReleaseExpense("save proof of release attachments")) return;
+		    if (currentProofExpenseIndex === null || !yardDb.expenses?.[currentProofExpenseIndex]) return;
+
+		    const target = yardDb.expenses[currentProofExpenseIndex];
+		    const saveBtn = document.getElementById('saveReleaseProofBtn');
+		    if (saveBtn) {
+		        saveBtn.disabled = true;
+		        saveBtn.textContent = 'Saving...';
+		    }
+
+		    try {
+		        const rawAttachments = Array.isArray(stagedReleaseProofAttachments) ? stagedReleaseProofAttachments : [];
+		        const sanitized = typeof sanitizePhotosForPayload === 'function'
+		            ? sanitizePhotosForPayload(rawAttachments)
+		            : rawAttachments;
+		        const attachmentsPayload = sanitized.length ? sanitized : rawAttachments;
+
+				const nowIso = new Date().toISOString();
+		        const updatedBy = currentUserEmail || currentUserRole || 'accounting_reports_checker';
+
+		        if (supabaseClient && target.id) {
+		            const { error } = await supabaseClient
+		                .from('yard_expenses')
+		                .update({
+		                    attachments: attachmentsPayload,
+		                    proof_updated_by: updatedBy,
+		                    proof_updated_at: nowIso,
+		                    updated_at: nowIso
+		                })
+		                .eq('id', target.id);
+		            if (error) {
+		                showSkymoverNotice(formatSupabaseUserError(error, 'update proof of release'), 'error');
+		                return;
+		            }
+		        }
+
+				const savedIdx = currentProofExpenseIndex;
+		        const shouldReopenDetails = reopenDetailsAfterProofSave;
+
+		        target.attachments = attachmentsPayload;
+		        target.proofUpdatedBy = updatedBy;
+		        target.proofUpdatedAt = nowIso;
+		        await saveCloudData();
+		        closeAttachReleaseProofModal(true);
+		        reopenDetailsAfterProofSave = false;
+		        renderYardExpenses();
+		        if (shouldReopenDetails && savedIdx !== null) {
+		            openYardExpenseDetailsModal(savedIdx);
+		        }
+		        showSkymoverNotice('Proof of release attachments updated.', 'success');
+		    } finally {
+		        if (saveBtn) {
+		            saveBtn.disabled = false;
+		            saveBtn.textContent = 'Save Proof';
+		        }
+		    }
+		}
 		
 		window.openYardExpenseDetailsModal = openYardExpenseDetailsModal;
-		window.closeYardExpenseDetailsModal = closeYardExpenseDetailsModal;		
+		window.closeYardExpenseDetailsModal = closeYardExpenseDetailsModal;
+		window.openAttachReleaseProofModal = openAttachReleaseProofModal;
+		window.closeAttachReleaseProofModal = closeAttachReleaseProofModal;
+		window.handleReleaseProofFileSelect = handleReleaseProofFileSelect;
+		window.removeStagedReleaseProof = removeStagedReleaseProof;
+		window.saveReleaseProofAttachments = saveReleaseProofAttachments;		
 		
 		function renderYardReports() {
             deduplicateAllCollections();
@@ -15585,18 +16141,32 @@ async function processFiles(files, type) {
                     })
                     : (yardDb.expenses || []);
 
-            const csvRows = [
-                ['Date / Time', 'Category', 'Description', 'Status', 'Logged By (Maker)', 'Released By', 'Released At', 'Amount (PHP)'],
-                ...exportableExpenses.map(ex => [
-                    esc(ex.date || ''),
-                    esc(ex.category || ''),
-                    esc(ex.description || ''),
-                    esc(ex.status || 'Pending'),
-                    esc(ex.loggedBy || ''),
-                    esc(ex.releasedBy || ''),
-                    esc(ex.releasedAt || ''),
-                    ex.amount ?? 0
-                ])
+			const csvRows = [
+                ['Date / Time', 'Category', 'Description', 'Status', 'Logged By (Maker)', 'Released By', 'Released At', 'Proof Last Updated By', 'Proof Last Updated At', 'Attachment Count', 'Proof URLs', 'Amount (PHP)'],
+                ...exportableExpenses.map(ex => {
+                    const atts = Array.isArray(ex.attachments) ? ex.attachments : [];
+                    const urls = atts
+                        .map(att => (typeof getExpenseAttachmentUrl === 'function'
+                            ? getExpenseAttachmentUrl(att)
+                            : (typeof att === 'string' ? att : (att?.dataUrl || att?.fileUrl || att?.url || ''))))
+                        .filter(u => /^https?:\/\//i.test(u))
+                        .join(' | ');
+
+                    return [
+                        esc(ex.date || ''),
+                        esc(ex.category || ''),
+                        esc(ex.description || ''),
+                        esc(ex.status || 'Pending'),
+                        esc(ex.loggedBy || ''),
+                        esc(ex.releasedBy || ''),
+                        esc(ex.releasedAt || ''),
+                        esc(ex.proofUpdatedBy || ''),
+                        esc(ex.proofUpdatedAt || ''),
+                        atts.length,
+                        esc(urls),
+                        ex.amount ?? 0
+                    ];
+                })
             ];
             const csvString = csvRows.map(e => e.join(",")).join("\n");
             const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
