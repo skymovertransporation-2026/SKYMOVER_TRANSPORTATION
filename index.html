@@ -15650,6 +15650,10 @@ async function processFiles(files, type) {
 			    return Array.isArray(candidates[0]) ? candidates[0] : [];
 			};
 			const modalAttachments = pickNonEmptyArray(target.attachments, target.photos, target.receipts);
+			const canEditProof = !isClientQrMode && ['admin', 'accounting_reports', 'accounting_reports_checker'].includes(currentUserRole);
+			const modalProofActionBtn = canEditProof
+			    ? `<button type="button" onclick="closeYardExpenseDetailsModal(); reopenDetailsAfterProofSave = true; openAttachReleaseProofModal(${Number(index)});" class="inline-flex items-center gap-1 bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold transition shadow-sm"><i class="fa-solid fa-paperclip"></i>${modalAttachments.length ? 'Edit Proof' : 'Attach Proof'}</button>`
+			    : '';
 
 			body.innerHTML = `
 		        <div class="grid grid-cols-2 gap-3 text-xs">
@@ -15667,11 +15671,6 @@ async function processFiles(files, type) {
 		            <span class="text-xs text-slate-500 block mb-1">Description / Vendor</span>
 		            <div class="p-2.5 rounded bg-slate-50 border text-xs text-slate-800 whitespace-pre-wrap">${escapeHtml(target.description || '')}</div>
 		        </div>
-			const canEditProof = !isClientQrMode && ['admin', 'accounting_reports', 'accounting_reports_checker'].includes(currentUserRole);
-			const modalProofActionBtn = canEditProof
-			    ? `<button type="button" onclick="closeYardExpenseDetailsModal(); reopenDetailsAfterProofSave = true; openAttachReleaseProofModal(${Number(index)});" class="inline-flex items-center gap-1 bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold transition shadow-sm"><i class="fa-solid fa-paperclip"></i>${modalAttachments.length ? 'Edit Proof' : 'Attach Proof'}</button>`
-			    : '';
-
 		        <div class="mt-3">
 		            <div class="flex items-center justify-between gap-2 mb-1.5">
 		                <span class="text-xs text-slate-500">Receipts / Proof Attachments</span>
