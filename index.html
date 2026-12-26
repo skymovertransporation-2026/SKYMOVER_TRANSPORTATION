@@ -9194,15 +9194,11 @@ async function processFiles(files, type) {
             } catch (err) { return false; }
         }
 
-        function editYardExpenseEntry(index) {
+		function editYardExpenseEntry(index) {
             if (!requireAdminExecution("edit a Yard Operating Expense")) return;
             const expenses = yardDb.expenses || [];
             const target = expenses[index];
             if (!target) return;
-            if (String(target.status || '').toLowerCase() === 'released') {
-                alert('🔒 Action Locked: Released expenses cannot be edited to preserve accounting integrity.');
-                return;
-            }
 
             currentEditingYardExpenseIndex = index;
             const form = document.getElementById('yardExpenseForm');
@@ -15067,18 +15063,15 @@ async function processFiles(files, type) {
             if (submitBtn) submitBtn.disabled = true;
 
 			try {
-                if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
+				if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
                     const existing = yardDb.expenses[currentEditingYardExpenseIndex];
-                    if (String(existing.status || '').toLowerCase() === 'released') {
-                        alert('🔒 Action Locked: Released expenses cannot be edited.');
-                        clearYardExpenseForm();
-                        return;
-                    }
                     const updatedRecord = {
                         ...existing,
                         ...expenseRecord,
                         status: existing.status || 'Pending',
                         loggedBy: existing.loggedBy || expenseRecord.loggedBy,
+                        releasedBy: existing.releasedBy || '',
+                        releasedAt: existing.releasedAt || '',
                         attachments: normalizedAttachments.length > 0
                             ? normalizedAttachments
                             : (Array.isArray(existing.attachments) ? existing.attachments : [])
@@ -15197,9 +15190,12 @@ async function processFiles(files, type) {
 			        ? `<button type="button" onclick="acceptYardExpenseEntry(${safeIdx})" class="bg-emerald-100 hover:bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded font-bold text-[10px]">Accept</button>`
 			        : '';
 
-			    let actionsHtml = acceptBtn;
+				let actionsHtml = acceptBtn;
 			    if (isReleased) {
-			        actionsHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>`;
+			        const adminEditReleasedBtn = isAdmin
+			            ? ` <button type="button" onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>`
+			            : '';
+			        actionsHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold border border-slate-200"><i class="fa-solid fa-lock text-[9px]"></i> Locked (Released)</span>${adminEditReleasedBtn}`;
 			    } else if (isAdmin) {
 			        actionsHtml = `${acceptBtn} <button type="button" onclick="editYardExpenseEntry(${safeIdx})" class="bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded font-bold text-[10px]">Edit</button>
 			        <button type="button" onclick="deleteYardExpenseEntry(${safeIdx})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 px-2.5 py-1 rounded font-bold text-[10px]">Delete</button>`;
