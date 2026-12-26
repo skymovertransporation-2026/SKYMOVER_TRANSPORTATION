@@ -3881,9 +3881,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     console.warn('Sign out notice:', err.message);
                 }
             }
-            currentUser = null;
+			currentUser = null;
             currentUserEmail = '';
             currentUserRole = 'guest';
+            if (typeof clearYardExpenseForm === 'function') clearYardExpenseForm();
             closeSubModule();
             updateAuthUI(null, 'guest');
             applyRbacPermissions('guest', false);
