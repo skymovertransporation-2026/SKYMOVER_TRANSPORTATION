@@ -1090,7 +1090,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
                         <div class="card bg-rose-50 text-slate-900 p-4 rounded-xl border border-rose-200"><div class="text-xs font-bold text-rose-900">TOTAL EXPENSES INCURRED</div><div class="text-2xl font-extrabold text-rose-800 my-1" id="totalExpenseDisplay">₱0.00</div></div>
                     </div>
-                    <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3">Status</th><th class="p-3">Released By</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Accounting / Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
+					<div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-900 font-medium"><thead class="bg-slate-100 text-slate-800"><tr><th class="p-3">Date / Time</th><th class="p-3">Category</th><th class="p-3">Description</th><th class="p-3">Status</th><th class="p-3">Logged By (Maker)</th><th class="p-3">Released By</th><th class="p-3 text-right">Amount (₱)</th><th class="p-3 text-right">Actions (Accounting / Admin)</th></tr></thead><tbody id="expenseTableBody" class="divide-y divide-slate-200"></tbody></table></div>
                 </div>
             </div>
 
@@ -2762,12 +2762,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
         // ==========================================
         // RBAC PERMISSION & VIEWING CONTROL HELPERS
         // ==========================================
+		function isAccountingRole(role) {
+            return ['accounting_reports', 'accounting_reports_maker', 'accounting_reports_checker'].includes(role);
+        }
+
         function getRoleAllowedViews(role) {
             if (isClientQrMode) return ['yard'];
             if (role === 'admin') return ['landing', 'backend', 'driver', 'hub', 'yard'];
             if (role === 'dispatcher') return ['landing', 'backend', 'driver', 'hub', 'yard'];
             if (role === 'yard_manager') return ['landing', 'hub', 'yard'];
-            if (role === 'accounting_reports') return ['landing', 'yard'];
+            if (isAccountingRole(role)) return ['landing', 'yard'];
             if (role === 'driver') return ['driver'];
             return [];
         }
@@ -2776,7 +2780,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             if (isClientQrMode) return 'yard';
             if (role === 'driver') return 'driver';
             if (role === 'yard_manager') return 'yard';
-            if (role === 'accounting_reports') return 'yard';
+            if (isAccountingRole(role)) return 'yard';
             return 'landing';
         }
 
@@ -2819,11 +2823,19 @@ Skymover Transport is not liable for charges incurred due to operational constra
             return true;
         }
 
-		function canApproveOrReleaseExpense(actionLabel = "accept and release an expense") {
-		    if (!isClientQrMode && ['admin', 'accounting_reports'].includes(currentUserRole)) {
+		function canCreateYardExpense(actionLabel = "record a Yard Operating Expense") {
+		    if (!isClientQrMode && ['admin', 'accounting_reports_maker'].includes(currentUserRole)) {
 		        return true;
 		    }
-		    alert(`⛔ RBAC Access Denied: Only Accounting Reports or Admin can ${actionLabel}.`);
+		    alert(`⛔ RBAC Access Denied: Only Admin or Accounting Reports (Maker) can ${actionLabel}.`);
+		    return false;
+		}
+
+		function canApproveOrReleaseExpense(actionLabel = "accept and release an expense") {
+		    if (!isClientQrMode && ['admin', 'accounting_reports', 'accounting_reports_checker'].includes(currentUserRole)) {
+		        return true;
+		    }
+		    alert(`⛔ RBAC Access Denied: Only Admin or Accounting Reports (Checker) can ${actionLabel}.`);
 		    return false;
 		}
 		
@@ -3099,19 +3111,21 @@ Skymover Transport is not liable for charges incurred due to operational constra
         // ==========================================
         // SUPABASE STORAGE BUCKET DIRECT UPLOAD UTILITY
         // ==========================================
-        async function uploadCompressedPhotosToSupabaseStorage(fileObj, folderName = "general") {
+		async function uploadCompressedPhotosToSupabaseStorage(fileObj, folderName = "general") {
             if (!supabaseClient) return fileObj.dataUrl;
             try {
                 const response = await fetch(fileObj.dataUrl);
                 const blob = await response.blob();
-                const safeName = `${Date.now()}_${fileObj.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
+                const randomSuffix = Math.random().toString(36).substring(2, 8);
+                const safeName = `${Date.now()}_${randomSuffix}_${fileObj.name.replace(/[^a-zA-Z0-9_.-]/g, '_')}`;
                 const filePath = `${folderName}/${safeName}`;
+                const shouldUpsert = folderName !== 'yard-expenses';
 
                 const { data, error } = await supabaseClient.storage
                     .from(STORAGE_BUCKET_NAME)
                     .upload(filePath, blob, {
                         cacheControl: '3600',
-                        upsert: true
+                        upsert: shouldUpsert
                     });
 
                 if (error) {
@@ -3124,7 +3138,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
                     .getPublicUrl(filePath);
 
                 return publicUrlData.publicUrl || fileObj.dataUrl;
-			} catch (err) {
+            } catch (err) {
                 console.warn("Storage upload fallback notice:", err?.message || err);
                 return fileObj.dataUrl;
             }
@@ -3590,7 +3604,7 @@ Skymover Transport is not liable for charges incurred due to operational constra
             const authNavArea = document.getElementById('authNavArea');
             if(!authNavArea) return;
             if(user) {
-                const roleBadgeColor = role === 'admin' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : (role === 'dispatcher' ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : (role === 'yard_manager' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : (role === 'accounting_reports' ? 'bg-teal-500/20 text-teal-300 border-teal-500/30' : 'bg-purple-500/20 text-purple-300 border-purple-500/30')));
+                const roleBadgeColor = role === 'admin' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : (role === 'dispatcher' ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : (role === 'yard_manager' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : (isAccountingRole(role) ? 'bg-teal-500/20 text-teal-300 border-teal-500/30' : 'bg-purple-500/20 text-purple-300 border-purple-500/30')));
                 authNavArea.innerHTML = `
                     <div class="flex items-center gap-2 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-xs">
                         <i class="fa-solid fa-user-check text-emerald-400"></i>
@@ -3676,14 +3690,16 @@ Skymover Transport is not liable for charges incurred due to operational constra
                 if(yBtn3) yBtn3.style.display = 'none';
                 if(yBtn4) yBtn4.style.display = 'none';
                 if(yBtn8) yBtn8.style.display = 'none';
-			} else if (role === 'accounting_reports') {
+			} else if (isAccountingRole(role)) {
                 if(cardBackend) cardBackend.style.display = 'none';
                 if(cardDriver) cardDriver.style.display = 'none';
                 [yBtn1, yBtn2, yBtn3, yBtn4, yBtn5, yBtn8].forEach(b => {
                     if (b) b.style.display = 'none';
                 });
                 const savedYardTab = localStorage.getItem('skymover_active_yard_tab');
-                if (savedYardTab !== 'yardExpenses' && savedYardTab !== 'yardReports') {
+                if (role === 'accounting_reports_maker' || role === 'accounting_reports_checker') {
+                    localStorage.setItem('skymover_active_yard_tab', 'yardExpenses');
+                } else if (savedYardTab !== 'yardExpenses' && savedYardTab !== 'yardReports') {
                     localStorage.setItem('skymover_active_yard_tab', 'yardReports');
                 }
             } else if (role === 'dispatcher') {
@@ -3702,8 +3718,10 @@ Skymover Transport is not liable for charges incurred due to operational constra
             } else {
                 const defaultView = getRoleDefaultView(role);
                 localStorage.setItem('skymover_active_view', defaultView);
-                if (role === 'accounting_reports') {
-                    localStorage.setItem('skymover_active_yard_tab', 'yardRevenue');
+				if (role === 'accounting_reports_maker' || role === 'accounting_reports_checker') {
+                    localStorage.setItem('skymover_active_yard_tab', 'yardExpenses');
+                } else if (role === 'accounting_reports') {
+                    localStorage.setItem('skymover_active_yard_tab', 'yardReports');
                 } else if (role === 'yard_manager') {
                     localStorage.setItem('skymover_active_yard_tab', 'yardDashboard');
                 }
@@ -6746,10 +6764,13 @@ async function processFiles(files, type) {
                 renderTransshipmentTable();
 			} else if (viewName === 'yard') {
                 document.getElementById('viewYard').classList.remove('hidden');
-                const defaultYardTab = currentUserRole === 'accounting_reports' ? 'yardReports' : 'yardDashboard';
+                const isMakerOrChecker = ['accounting_reports_maker', 'accounting_reports_checker'].includes(currentUserRole);
+                const defaultYardTab = isMakerOrChecker
+                    ? 'yardExpenses'
+                    : (currentUserRole === 'accounting_reports' ? 'yardReports' : 'yardDashboard');
                 let savedYardTab = localStorage.getItem('skymover_active_yard_tab') || defaultYardTab;
-                if (currentUserRole === 'accounting_reports' && !['yardExpenses', 'yardReports'].includes(savedYardTab)) {
-                    savedYardTab = 'yardReports';
+                if (isAccountingRole(currentUserRole) && !['yardExpenses', 'yardReports'].includes(savedYardTab)) {
+                    savedYardTab = defaultYardTab;
                 }
                 switchYardTab(savedYardTab);
             }
@@ -7258,7 +7279,9 @@ async function processFiles(files, type) {
                             <option value="admin">Admin (Full System Access & User Provisioning)</option>
                             <option value="dispatcher">Dispatcher (Yard, Hub & Fleet Analytics)</option>
                             <option value="yard_manager">Yard Manager (Empty Container Yard & Gate Operations)</option>
-                            <option value="accounting_reports">Accounting Reports (Financial Statements & Revenue Tracking)</option>
+							<option value="accounting_reports">Accounting Reports (Financial Statements & Revenue Tracking)</option>
+                            <option value="accounting_reports_maker">Accounting Reports — Maker (Create Yard Expenses Only)</option>
+                            <option value="accounting_reports_checker">Accounting Reports — Checker (Review & Release Yard Expenses)</option>
                             <option value="driver">Driver (Mobile Waybill & Upload Portal Only)</option>
                         </select>
                     </div>
@@ -7381,11 +7404,11 @@ async function processFiles(files, type) {
             const users = db.systemUsers || [];
             if (!users[index]) return;
             const u = users[index];
-            const newRole = prompt(`Update RBAC Role for ${u.email} (admin, dispatcher, yard_manager, accounting_reports, driver):`, u.role);
+			const newRole = prompt(`Update RBAC Role for ${u.email} (admin, dispatcher, yard_manager, accounting_reports, accounting_reports_maker, accounting_reports_checker, driver):`, u.role);
             if (!newRole) return;
             const cleanRole = newRole.trim().toLowerCase();
-            if (!['admin', 'dispatcher', 'yard_manager', 'accounting_reports', 'driver'].includes(cleanRole)) {
-                alert('Invalid role entered. Allowed roles: admin, dispatcher, yard_manager, accounting_reports, driver');
+            if (!['admin', 'dispatcher', 'yard_manager', 'accounting_reports', 'accounting_reports_maker', 'accounting_reports_checker', 'driver'].includes(cleanRole)) {
+                alert('Invalid role entered. Allowed roles: admin, dispatcher, yard_manager, accounting_reports, accounting_reports_maker, accounting_reports_checker, driver');
                 return;
             }
             db.systemUsers[index].role = cleanRole;
@@ -7503,7 +7526,7 @@ async function processFiles(files, type) {
                 const email = String(row.email || '').trim().toLowerCase();
                 if (!email) continue;
 				const cleanRoleCandidate = String(row?.role || '').trim().toLowerCase();
-				const normalizedRole = ['admin', 'dispatcher', 'yard_manager', 'accounting_reports', 'driver'].includes(cleanRoleCandidate)
+				const normalizedRole = ['admin', 'dispatcher', 'yard_manager', 'accounting_reports', 'accounting_reports_maker', 'accounting_reports_checker', 'driver'].includes(cleanRoleCandidate)
 				    ? cleanRoleCandidate
 				    : 'dispatcher';
 				
@@ -9112,6 +9135,7 @@ async function processFiles(files, type) {
                         description: ex.description,
                         amount: Number(ex.amount || 0),
                         status: ex.status || 'Pending',
+						loggedBy: ex.logged_by || '',
                         releasedBy: ex.released_by || '',
                         releasedAt: ex.released_at || '',
                         attachments: Array.isArray(ex.attachments) ? ex.attachments : [],
@@ -9258,17 +9282,42 @@ async function processFiles(files, type) {
             target.releasedBy = currentUserEmail || currentUserRole;
             target.releasedAt = new Date().toISOString();
 
+			let okSync = false;
             if (target.id) {
-                await updateYardExpenseInSupabase(target.id, target);
+                okSync = await releaseYardExpenseInSupabase(target.id, target.releasedBy, target.releasedAt);
             } else {
-                await insertYardExpenseToSupabase(target);
+                okSync = await insertYardExpenseToSupabase(target);
             }
+            if (!okSync) return;
             await saveCloudData();
             renderYardExpenses();
             renderYardRevenue();
             showSkymoverNotice('Expense accepted, tagged as Released, and locked.', 'success');
         }
 
+		async function releaseYardExpenseInSupabase(recordId, releasedBy, releasedAtIso) {
+            if (!supabaseClient || !recordId) return false;
+            try {
+                const { error } = await supabaseClient
+                    .from('yard_expenses')
+                    .update({
+                        status: 'Released',
+                        released_by: releasedBy || null,
+                        released_at: releasedAtIso || new Date().toISOString(),
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', recordId);
+                if (error) {
+                    showSkymoverNotice(formatSupabaseUserError(error, 'release yard expense'), 'error');
+                    return false;
+                }
+                return true;
+            } catch (err) {
+                showSkymoverNotice(formatSupabaseUserError(err, 'release yard expense'), 'error');
+                return false;
+            }
+        }
+		
 		async function deleteYardExpenseEntry(index) {
             if (!requireAdminExecution("delete a Yard Operating Expense")) return;
             const expenses = yardDb.expenses || [];
@@ -11182,8 +11231,10 @@ async function processFiles(files, type) {
                 if (tabId !== 'yardGateIn' && tabId !== 'yardGateOut') tabId = 'yardGateIn';
                 localStorage.setItem('skymover_client_qr_tab', tabId);
 			} else {
-                if (currentUserRole === 'accounting_reports' && !['yardExpenses', 'yardReports'].includes(tabId)) {
-                    tabId = 'yardRevenue';
+				if (['accounting_reports_maker', 'accounting_reports_checker'].includes(currentUserRole) && !['yardExpenses', 'yardReports'].includes(tabId)) {
+                    tabId = 'yardExpenses';
+                } else if (currentUserRole === 'accounting_reports' && !['yardExpenses', 'yardReports'].includes(tabId)) {
+                    tabId = 'yardReports';
                 } else if (currentUserRole === 'dispatcher' && ['yardBackup', 'yardPortalSettings'].includes(tabId)) {
                     tabId = 'yardDashboard';
                 } else if (currentUserRole === 'yard_manager' && ['yardGateIn', 'yardGateOut', 'yardBackup'].includes(tabId)) {
@@ -14922,10 +14973,15 @@ async function processFiles(files, type) {
 		
         let isSubmittingYardExpense = false;
 
-        async function handleYardExpenseSubmit(e) {
+		async function handleYardExpenseSubmit(e) {
             e.preventDefault();
             if (isSubmittingYardExpense) return;
-            if (!requireAdminExecution("record or update a Yard Operating Expense")) return;
+            const isEditingExisting = currentEditingYardExpenseIndex !== null;
+            if (isEditingExisting) {
+                if (!requireAdminExecution("edit a Yard Operating Expense")) return;
+            } else {
+                if (!canCreateYardExpense("record a Yard Operating Expense")) return;
+            }
 
             const form = document.getElementById('yardExpenseForm');
             const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
@@ -14982,6 +15038,7 @@ async function processFiles(files, type) {
 			    amount: parsedAmount,
 			    date: rawDate,
 			    status: 'Pending',
+			    loggedBy: currentUserEmail || currentUserRole || 'system',
 			    attachments: normalizedAttachments
 			};
 			
@@ -15009,7 +15066,7 @@ async function processFiles(files, type) {
             lastLocalSaveTimestamp = Date.now();
             if (submitBtn) submitBtn.disabled = true;
 
-            try {
+			try {
                 if (currentEditingYardExpenseIndex !== null && yardDb.expenses[currentEditingYardExpenseIndex]) {
                     const existing = yardDb.expenses[currentEditingYardExpenseIndex];
                     if (String(existing.status || '').toLowerCase() === 'released') {
@@ -15021,20 +15078,31 @@ async function processFiles(files, type) {
                         ...existing,
                         ...expenseRecord,
                         status: existing.status || 'Pending',
+                        loggedBy: existing.loggedBy || expenseRecord.loggedBy,
                         attachments: normalizedAttachments.length > 0
                             ? normalizedAttachments
                             : (Array.isArray(existing.attachments) ? existing.attachments : [])
                     };
+                    const okUpdate = existing.id
+                        ? await updateYardExpenseInSupabase(existing.id, updatedRecord)
+                        : true;
+                    if (!okUpdate) {
+                        showSkymoverNotice('Failed to update expense in Database. Check your connection or RBAC permissions.', 'error');
+                        return;
+                    }
                     yardDb.expenses[currentEditingYardExpenseIndex] = updatedRecord;
-                    if (existing.id) await updateYardExpenseInSupabase(existing.id, updatedRecord);
                     alert('✅ Yard operating expense successfully updated and synced to Database!');
                 } else {
+                    const okInsert = await insertYardExpenseToSupabase(expenseRecord);
+                    if (!okInsert) {
+                        showSkymoverNotice('Failed to record expense in Database. Check your connection or RBAC permissions.', 'error');
+                        return;
+                    }
                     yardDb.expenses.unshift(expenseRecord);
-                    await insertYardExpenseToSupabase(expenseRecord);
                     alert('✅ Yard operating expense successfully recorded and synced to Database!');
                 }
 
-				deduplicateAllCollections(true);
+                deduplicateAllCollections(true);
                 await saveCloudData();
                 clearYardExpenseForm();
                 renderYardExpenses();
@@ -15054,6 +15122,20 @@ async function processFiles(files, type) {
 		function renderYardExpenses() {
             const tbody = document.getElementById('expenseTableBody');
             if (!tbody) return;
+
+            const isAdmin = !isClientQrMode && currentUserRole === 'admin';
+            const isMaker = !isClientQrMode && currentUserRole === 'accounting_reports_maker';
+            const isChecker = !isClientQrMode && currentUserRole === 'accounting_reports_checker';
+            const canCreate = isAdmin || isMaker;
+            const canRelease = !isClientQrMode && ['admin', 'accounting_reports', 'accounting_reports_checker'].includes(currentUserRole);
+
+            // Show/hide the "Log Yard Operating Expense" form panel based on role (Admin & Maker only)
+            const expenseFormEl = document.getElementById('yardExpenseForm');
+            const expenseFormPanel = expenseFormEl ? expenseFormEl.closest('.panel') : null;
+            if (expenseFormPanel) {
+                expenseFormPanel.style.display = (canCreate || currentEditingYardExpenseIndex !== null) ? 'block' : 'none';
+            }
+
             const statusFilterEl = document.getElementById('yardExpenseStatusFilter');
             const selectedStatus = (statusFilterEl && typeof statusFilterEl.value === 'string' ? statusFilterEl.value : '').trim().toLowerCase();
 
@@ -15062,12 +15144,18 @@ async function processFiles(files, type) {
                 originalIdx: idx
             }));
 
-            const filteredExpenses = selectedStatus
-                ? indexedExpenses.filter(ex => String(ex.status || 'Pending').trim().toLowerCase() === selectedStatus)
+            // Maker sees their own created expenses; Checker & Admin see all (including Maker creations)
+            const roleScopedExpenses = isMaker
+                ? indexedExpenses.filter(ex => {
+                    const creator = String(ex.loggedBy || '').trim().toLowerCase();
+                    const me = String(currentUserEmail || '').trim().toLowerCase();
+                    return !creator || (me && creator === me);
+                })
                 : indexedExpenses;
 
-            const isAdmin = !isClientQrMode && currentUserRole === 'admin';
-            const canRelease = !isClientQrMode && ['admin', 'accounting_reports'].includes(currentUserRole);
+            const filteredExpenses = selectedStatus
+                ? roleScopedExpenses.filter(ex => String(ex.status || 'Pending').trim().toLowerCase() === selectedStatus)
+                : roleScopedExpenses;
             let totalExp = 0;
 
             const renderExpenseAttachments = (ex) => {
@@ -15119,18 +15207,23 @@ async function processFiles(files, type) {
 			        actionsHtml = '<span class="text-[10px] text-slate-400">Read Only</span>';
 			    }
 
+				const loggedByHtml = ex.loggedBy
+			        ? `<div class="font-semibold text-slate-700 truncate max-w-[160px]" title="${escapeAttr(ex.loggedBy)}">${escapeHtml(ex.loggedBy)}</div>`
+			        : '<span class="text-slate-400 italic text-[11px]">—</span>';
+
 			    return `
 			        <tr class="border-b hover:bg-slate-50">
 			            <td class="p-3 font-mono text-[11px]">${ex.date ? escapeHtml(new Date(ex.date).toLocaleString()) : '—'}</td>
 			            <td class="p-3 font-bold text-slate-800">${escapeHtml(ex.category)}</td>
                         <td class="p-3">${escapeHtml(ex.description)}${renderExpenseAttachments(ex)}</td>
 			            <td class="p-3"><span class="pill ${escapeAttr(badgeClass)}">${escapeHtml(statusLabel)}</span></td>
+			            <td class="p-3 text-xs">${loggedByHtml}</td>
 			            <td class="p-3 text-xs">${releasedByHtml}</td>
 			            <td class="p-3 text-right font-extrabold text-rose-700">₱${safeAmt.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                         <td class="p-3 text-right space-x-1">${viewBtn} ${actionsHtml}</td>
                     </tr>
                 `;
-            }).join('') : '<tr><td colspan="7" class="p-4 text-center text-slate-500">No expense records found for selected filter.</td></tr>';
+            }).join('') : '<tr><td colspan="8" class="p-4 text-center text-slate-500">No expense records found for selected filter.</td></tr>';
 
             const totalExpEl = document.getElementById('totalExpenseDisplay');
             if (totalExpEl) totalExpEl.innerText = '₱' + totalExp.toLocaleString('en-US', { minimumFractionDigits: 2 });
@@ -15215,12 +15308,13 @@ async function processFiles(files, type) {
 			};
 			const modalAttachments = pickNonEmptyArray(target.attachments, target.photos, target.receipts);
 
-		    body.innerHTML = `
+			body.innerHTML = `
 		        <div class="grid grid-cols-2 gap-3 text-xs">
 		            <div><span class="text-slate-500 block">Status</span><span class="font-bold ${isReleased ? 'text-emerald-700' : 'text-amber-700'}">${escapeHtml(target.status || 'Pending')}${isReleased ? ' (Locked)' : ''}</span></div>
 		            <div><span class="text-slate-500 block">Amount</span><span class="font-extrabold text-rose-700">₱${safeAmt}</span></div>
 		            <div><span class="text-slate-500 block">Category</span><span class="font-semibold text-slate-800">${escapeHtml(target.category || '—')}</span></div>
 		            <div><span class="text-slate-500 block">Expense Date</span><span class="font-mono text-slate-800">${escapeHtml(formattedDate)}</span></div>
+		            <div class="col-span-2"><span class="text-slate-500 block">Logged By (Maker)</span><span class="font-semibold text-slate-800">${escapeHtml(target.loggedBy || '—')}</span></div>
 		            <div><span class="text-slate-500 block">Released By</span><span class="text-slate-800">${escapeHtml(target.releasedBy || '—')}</span></div>
 		            <div><span class="text-slate-500 block">Released At</span><span class="text-slate-800">${escapeHtml(releasedAtText)}</span></div>
 		        </div>
@@ -15474,12 +15568,13 @@ async function processFiles(files, type) {
             if (!canApproveOrReleaseExpense("export Yard Expenses CSV")) return;
             const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
             const csvRows = [
-                ['Date / Time', 'Category', 'Description', 'Status', 'Released By', 'Released At', 'Amount (PHP)'],
+                ['Date / Time', 'Category', 'Description', 'Status', 'Logged By (Maker)', 'Released By', 'Released At', 'Amount (PHP)'],
                 ...(yardDb.expenses || []).map(ex => [
                     esc(ex.date || ''),
                     esc(ex.category || ''),
                     esc(ex.description || ''),
                     esc(ex.status || 'Pending'),
+                    esc(ex.loggedBy || ''),
                     esc(ex.releasedBy || ''),
                     esc(ex.releasedAt || ''),
                     ex.amount ?? 0
