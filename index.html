@@ -9531,10 +9531,23 @@ async function processFiles(files, type) {
                             ? (toSafeIsoString(expenseRecord.date) || new Date().toISOString())
                             : new Date(expenseRecord.date).toISOString())
                         : new Date().toISOString(),
-                    updated_at: new Date().toISOString()
+					updated_at: new Date().toISOString()
                 }).eq('id', recordId);
-                return !error;
-            } catch (err) { return false; }
+                if (error) {
+                    console.error('updateYardExpenseInSupabase error:', error);
+                    if (typeof showSkymoverNotice === 'function') {
+                        showSkymoverNotice(formatSupabaseUserError(error, 'update yard expense'), 'error');
+                    }
+                    return false;
+                }
+                return true;
+            } catch (err) {
+                console.error('updateYardExpenseInSupabase exception:', err);
+                if (typeof showSkymoverNotice === 'function') {
+                    showSkymoverNotice(formatSupabaseUserError(err, 'update yard expense'), 'error');
+                }
+                return false;
+            }
         }
 
 		async function acceptYardExpenseEntry(index) {
