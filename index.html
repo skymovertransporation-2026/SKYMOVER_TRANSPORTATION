@@ -15138,14 +15138,22 @@ async function processFiles(files, type) {
                 originalIdx: idx
             }));
 
-            // Maker sees their own created expenses; Checker & Admin see all (including Maker creations)
-            const roleScopedExpenses = isMaker
-                ? indexedExpenses.filter(ex => {
-                    const creator = String(ex.loggedBy || '').trim().toLowerCase();
-                    const me = String(currentUserEmail || '').trim().toLowerCase();
-                    return !creator || (me && creator === me);
-                })
-                : indexedExpenses;
+			// Admin sees all; Maker sees only their own inputs; Checker sees Pending items (to review) + items they released
+            const me = String(currentUserEmail || '').trim().toLowerCase();
+            const roleScopedExpenses = isAdmin
+                ? indexedExpenses
+                : isMaker
+                    ? indexedExpenses.filter(ex => {
+                        const creator = String(ex.loggedBy || '').trim().toLowerCase();
+                        return Boolean(me && creator === me);
+                    })
+                    : isChecker
+                        ? indexedExpenses.filter(ex => {
+                            const status = String(ex.status || 'Pending').trim().toLowerCase();
+                            const releaser = String(ex.releasedBy || '').trim().toLowerCase();
+                            return status === 'pending' || (me && releaser === me);
+                        })
+                        : indexedExpenses;
 
             const filteredExpenses = selectedStatus
                 ? roleScopedExpenses.filter(ex => String(ex.status || 'Pending').trim().toLowerCase() === selectedStatus)
@@ -15564,9 +15572,22 @@ async function processFiles(files, type) {
 		function exportExpensesCSV() {
             if (!canApproveOrReleaseExpense("export Yard Expenses CSV")) return;
             const esc = (v) => `"${String(v !== undefined && v !== null ? v : '').replace(/"/g, '""')}"`;
+            const isAdmin = !isClientQrMode && currentUserRole === 'admin';
+            const isChecker = !isClientQrMode && currentUserRole === 'accounting_reports_checker';
+            const me = String(currentUserEmail || '').trim().toLowerCase();
+            const exportableExpenses = isAdmin
+                ? (yardDb.expenses || [])
+                : isChecker
+                    ? (yardDb.expenses || []).filter(ex => {
+                        const status = String(ex.status || 'Pending').trim().toLowerCase();
+                        const releaser = String(ex.releasedBy || '').trim().toLowerCase();
+                        return status === 'pending' || (me && releaser === me);
+                    })
+                    : (yardDb.expenses || []);
+
             const csvRows = [
                 ['Date / Time', 'Category', 'Description', 'Status', 'Logged By (Maker)', 'Released By', 'Released At', 'Amount (PHP)'],
-                ...(yardDb.expenses || []).map(ex => [
+                ...exportableExpenses.map(ex => [
                     esc(ex.date || ''),
                     esc(ex.category || ''),
                     esc(ex.description || ''),
