@@ -13319,7 +13319,7 @@ async function processFiles(files, type) {
             }
 
             try {
-                const containerData = {
+				const containerData = {
                     number: containerNo,
                     size: formData.get('size'),
                     type: formData.get('type'),
@@ -13329,7 +13329,7 @@ async function processFiles(files, type) {
                     driver: formData.get('driver'),
 					equipment: equipmentVal,
                     condition: formData.get('condition'),
-                    status: formData.get('status'),
+                    status: 'Pending',
                     block: formData.get('block'),
                     bay: formData.get('bay'),
                     row: formData.get('row'),
